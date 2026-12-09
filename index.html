@@ -3,14 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Dashboard Belajar SKD</title>
+<title>mySKD</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <aside class="side" id="side">
-  <div class="logo"><span class="lm">S</span><span class="lt">SKD Tracker<small>CPNS 2026</small></span></div>
+  <div class="logo"><span class="lm">S</span><span class="lt">mySKD<small>CPNS 2026</small></span><button class="sidetog" id="sideTog" type="button" aria-label="Perkecil menu" title="Perkecil menu"><svg viewBox="0 0 24 24"><path d="M11 17l-5-5 5-5M18 17l-5-5 5-5"/></svg></button></div>
   <nav id="nav">
     <a href="#ringkasan" data-v="ringkasan"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/></svg><span>Ringkasan</span></a>
     <a href="#harian" data-v="harian"><svg viewBox="0 0 24 24"><path d="M4 19.5V5a2 2 0 0 1 2-2h12v15H6.5A2.5 2.5 0 0 0 4 20.5 2.5 2.5 0 0 0 6.5 23H18"/><path d="M8 7h6M8 11h6"/></svg><span>Belajar Harian</span></a>
@@ -35,7 +35,7 @@
 <main class="main">
   <header class="top">
     <div><h1 id="viewTitle">Ringkasan</h1><p class="sub" id="viewSub"></p></div>
-    <div class="topact"><button class="btn sync" id="btnSync" title="Sinkron antar perangkat"><span class="sdot"></span><span id="syncLbl">Masuk &amp; sinkron</span></button><button class="btn primary" id="btnTryout">+ Catat skor tryout</button></div>
+    <div class="topact"><div class="syncwrap"><span class="syncinfo" id="syncInfo"></span><button class="btn sync" id="btnSync" title="Sinkron progres antar perangkat"><svg class="uico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="10" r="3.2"/><path d="M6.2 18.6a6.5 6.5 0 0 1 11.6 0"/></svg><span id="syncLbl">Masuk dengan Google</span></button></div><button class="btn primary" id="btnTryout">+ Catat skor tryout</button></div>
   </header>
 
   <!-- RINGKASAN -->
@@ -48,16 +48,13 @@
         <a class="arrow" href="#harian"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M7 17 17 7M8 7h9v9"/></svg></a>
       </div>
       <div class="card stat"><div class="ico" style="background:var(--green)"><svg viewBox="0 0 24 24" stroke="#06210f"><path d="M20 6 9 17l-5-5"/></svg></div><div><div class="k">Sesi wajib selesai</div><div class="v" id="statDone">0</div></div></div>
-      <div class="card stat"><div class="ico" style="background:var(--yellow)"><svg viewBox="0 0 24 24" stroke="#1a1600"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg></div><div><div class="k">Skor tryout terbaik</div><div class="v" id="statBest">–</div></div></div>
+      <div class="card stat"><div class="ico" style="background:#FF9C1B"><svg viewBox="0 0 24 24" stroke="#fff"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg></div><div><div class="k">Skor tryout terbaik</div><div class="v" id="statBest">–</div></div></div>
       <div class="card stat stat-w"><div class="ico" style="background:var(--purple)"><svg viewBox="0 0 24 24" stroke="#fff"><path d="M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></div><div><div class="k">Akurasi latihan soal</div><div class="v" id="statAcc">–</div></div></div>
 
       <div class="card c-today">
         <div class="chead"><h2><span class="dots"></span>Hari ini</h2><span class="pill" id="todayDate">–</span></div>
-        <span class="tag" id="todayType">–</span>
-        <p class="today-focus" id="todayFocus">–</p>
-        <div id="todayExtras" class="mini-list"></div>
-        <div class="rowflex sub" style="margin-top:14px"><span>Latihan soal hari ini</span><b class="w" id="todayQuiz">0/0</b></div>
-        <div class="row2">
+        <div class="tlist" id="todayList"></div>
+        <div class="row2 tfoot">
           <a class="btn" href="#harian">Kerjakan soal</a>
           <button class="btn green" id="todayDone">Tandai selesai</button>
         </div>
@@ -76,6 +73,7 @@
       <div class="card c-pelamar-mini">
         <div class="chead"><h2><span class="dots"></span>Pelamar CPNS</h2><a class="pill" href="#pelamar">Semua instansi</a></div>
         <div id="pelamarMini"></div>
+        <div class="pmfoot" id="pelamarFoot"></div>
       </div>
 
       <div class="card c-time">
@@ -101,30 +99,31 @@
   <!-- BELAJAR HARIAN -->
   <section class="view" id="v-harian">
     <div class="daynav card">
-      <button class="pill" id="dPrev">‹ Kemarin</button>
-      <div class="dn-mid"><b id="dTitle">–</b><span class="sub" id="dSub">–</span></div>
-      <button class="pill" id="dNext">Besok ›</button>
+      <div class="dn-row">
+        <button class="pill" id="dPrev">‹ Kemarin</button>
+        <div class="dn-mid"><b id="dTitle">–</b><span class="sub" id="dSub">–</span></div>
+        <button class="pill" id="dNext">Besok ›</button>
+      </div>
+      <div class="dprog" id="dProg"></div>
     </div>
     <div class="grid">
       <div class="card c-dtask">
-        <div class="chead"><h2><span class="dots"></span>Kegiatan</h2><span class="tag" id="dType">–</span></div>
+        <div class="chead"><h2><span class="dots"></span>Kegiatan</h2><button class="btn primary" id="btnAdd" type="button">+ Tambah</button></div>
+        <div class="task tbox">
+          <div class="tx"><div class="rowflex sub"><span>Waktu belajar utama</span><b class="w" id="minLbl">0 mnt</b></div>
+          <input type="range" class="range" id="minRange" min="0" max="180" step="5"></div>
+        </div>
         <div class="task main-task" id="dMain"></div>
         <div id="dExtras"></div>
-        <form class="addrow" id="addForm">
-          <input id="addText" placeholder="Tambah kegiatan, misal: tonton video TWK 30 menit" maxlength="140" autocomplete="off">
-          <input id="addMin" type="number" min="0" max="240" placeholder="mnt" inputmode="numeric">
-          <button class="btn primary" type="submit">Tambah</button>
-        </form>
-        <div class="rowflex sub" style="margin-top:18px"><span>Waktu belajar utama</span><b class="w" id="minLbl">0 mnt</b></div>
-        <input type="range" class="range" id="minRange" min="0" max="180" step="5">
       </div>
       <div class="card c-dref">
         <div class="chead"><h2><span class="dots"></span>Referensi hari ini</h2></div>
         <div id="dRefs" class="refs"></div>
       </div>
       <div class="card c-quiz">
-        <div class="chead"><h2><span class="dots"></span>Latihan Soal</h2><span class="pill" id="qScore">0/0</span></div>
-        <p class="sub" id="qTopics"></p>
+        <div class="chead" style="margin-bottom:6px"><h2><span class="dots"></span>Latihan Soal</h2></div>
+        <p class="sub">Kerjakan latihan ini setiap hari sebagai pemanasan</p>
+        <div class="qsum" id="qSum"></div>
         <div class="qfilter" id="qFilter"></div>
         <div id="quiz"></div>
       </div>
@@ -202,7 +201,7 @@
     <div class="grid" id="refGrid"></div>
   </section>
 
-  <footer>Progres tersimpan di browser ini, dan di akunmu kalau sudah masuk dengan Google.<br>Soal latihan dibuat untuk berlatih, bukan soal resmi SKD. <span id="footPass"></span></footer>
+  <footer><div class="fcred">© 2026 mySKD · by <a href="https://www.linkedin.com/in/fikry-ardi-fatma/" target="_blank" rel="noopener">Fikry Ardi Fatma</a> · All rights reserved.</div><div>Soal latihan untuk berlatih, bukan soal resmi SKD. <span id="footPass"></span></div></footer>
 </main>
 
 <nav class="bottom" id="bottomNav"></nav>
@@ -221,12 +220,29 @@
 </div>
 <div class="modal ob" id="ob">
   <div class="mbox">
-    <div class="hello"><div><h2>Halo! Atur dashboard-mu dulu</h2><p class="sub">Sekitar 1 menit. Jadwal belajar dan soal latihan dibuat dari jawabanmu. Bisa diubah kapan saja di menu Pengaturan.</p></div></div>
-    <p class="sub small" style="margin-top:10px">Sudah pernah isi di perangkat lain? <button class="linkbtn" id="obLogin" type="button">Masuk dengan Google</button></p>
-    <div class="steps" id="obSteps"><i class="on"></i><i></i><i></i></div>
-    <form id="obForm" autocomplete="off"></form>
-    <div class="pf-err" id="obErr"></div>
-    <div class="mfoot"><button class="btn" id="obBack" type="button" style="margin-right:auto">‹ Kembali</button><button class="btn primary" id="obNext" type="button">Lanjut</button></div>
+    <h2 class="ob-title">Selamat Datang di mySKD</h2>
+    <p class="sub ob-q">Sudah pernah masuk di perangkat lain?</p>
+    <button class="gbtn" id="obLogin" type="button"><svg viewBox="0 0 48 48" class="glogo"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Masuk dengan Google</button>
+    <div class="ob-box">
+      <b class="ob-h">Belum punya jadwal?</b>
+      <p class="sub">Tentukan Target Formasimu dan dapatkan jadwal latihan SKD yang sesuai.</p>
+      <div class="steps" id="obSteps"><i class="on"></i><i></i><i></i></div>
+      <form id="obForm" autocomplete="off"></form>
+      <div class="pf-err" id="obErr"></div>
+      <div class="mfoot"><button class="btn pillbtn" id="obBack" type="button" style="margin-right:auto">‹ Kembali</button><button class="btn primary pillbtn" id="obNext" type="button">Lanjut</button></div>
+    </div>
+  </div>
+</div>
+<div class="modal" id="actModal">
+  <div class="mbox">
+    <h2 id="actTitle">Tambah kegiatan</h2>
+    <p class="sub" id="actSub">–</p>
+    <form id="actForm" autocomplete="off">
+      <div class="field"><label>Nama kegiatan</label><input id="actText" maxlength="140" placeholder="misal: tonton video TWK"></div>
+      <div class="field"><label>Durasi (menit, opsional)</label><input id="actMin" type="number" min="0" max="600" inputmode="numeric" placeholder="30"></div>
+      <div class="pf-err" id="actErr"></div>
+      <div class="mfoot"><button class="btn" id="actCancel" type="button">Batal</button><button class="btn primary" type="submit">Simpan</button></div>
+    </form>
   </div>
 </div>
 <div class="toast" id="toast"></div>

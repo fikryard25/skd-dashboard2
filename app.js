@@ -61,6 +61,17 @@ function route() {
   if (view === "pelamar" && !pelamar.loaded) loadPelamar();
 }
 $("bottomNav").innerHTML = $("nav").innerHTML;
+/* Sidebar bisa diperkecil (ikon saja). Pilihan disimpan di perangkat ini; tanpa pilihan, layar ≤1280px otomatis kecil. */
+const SIDE_KEY = "skd-side";
+function applySide() {
+  let pref = null; try { pref = localStorage.getItem(SIDE_KEY); } catch (e) {}
+  const mini = pref ? pref === "mini" : window.innerWidth <= 1280;
+  document.body.classList.toggle("side-mini", mini);
+  $("sideTog").title = $("sideTog").ariaLabel = mini ? "Perlebar menu" : "Perkecil menu";
+  document.querySelectorAll("#nav a").forEach(a => a.title = mini ? a.textContent.trim() : "");
+}
+$("sideTog").onclick = () => { const mini = !document.body.classList.contains("side-mini"); try { localStorage.setItem(SIDE_KEY, mini ? "mini" : "full"); } catch (e) {} applySide(); setTimeout(() => window.dispatchEvent(new Event("resize")), 220); };
+applySide();
 rebuild();
 window.addEventListener("hashchange", route);
 const openDay = d => { location.hash = "#harian/" + d; };
@@ -78,12 +89,15 @@ function renderTop() {
   $("statAcc").innerHTML = a ? `${Math.round(c / a * 100)}<small>% · ${a} soal</small>` : "–";
 }
 function renderToday() {
-  const d = focusDay(), p = byDate[d], s = quizStats(d);
+  const d = focusDay(), p = byDate[d], s = quizStats(d), ex = S.extra[d] || [];
   $("todayDate").textContent = (d === TODAY ? "Hari ini · " : "") + `${HARI[parse(d).getDay()]}, ${fmt(d)}`;
-  const tg = $("todayType"); tg.className = "tag " + p.t; tg.textContent = p.t;
-  $("todayFocus").innerHTML = esc(p.f) + (p.n ? `<span style="display:block;color:var(--orange2);font-size:13px;margin-top:6px">${esc(p.n)}</span>` : "");
-  $("todayExtras").innerHTML = (S.extra[d] || []).map(e => `<div class="${e.done ? "on" : ""}">${e.done ? "✓" : "•"} ${esc(e.text)}</div>`).join("");
-  $("todayQuiz").textContent = s.n ? `${s.c} benar · ${s.a}/${s.n} dijawab` : "–";
+  const ck = `<svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>`;
+  let h = `<div class="task tbox"><div class="tx"><span class="tag ${p.t}">${p.t}</span><div class="tf">${esc(p.f)}</div>${p.n ? `<span class="tn">${esc(p.n)}</span>` : ""}</div></div>`;
+  h += ex.slice(0, 2).map((e, k) => `<div class="task tbox ex ${e.done ? "on" : ""}" data-k="${k}"><span class="cb ${e.done ? "on" : ""}">${ck}</span><div class="tx"><span>${esc(e.text)}</span></div>${e.min ? `<small class="sub small">${e.min} mnt</small>` : ""}</div>`).join("");
+  if (ex.length > 2) h += `<a class="tmore" href="#harian/${d}">+${ex.length - 2} kegiatan lainnya ›</a>`;
+  if (s.n) h += `<div class="task tbox qz"><span>Latihan soal hari ini</span><b>${s.c} benar · ${s.a}/${s.n} dijawab</b></div>`;
+  $("todayList").innerHTML = h;
+  $("todayList").querySelectorAll(".ex").forEach(el => el.onclick = () => { const e = S.extra[d][+el.dataset.k]; e.done = !e.done; save(); renderAll(); toast(e.done ? "Kegiatan selesai ✓" : "Tanda selesai dihapus"); });
   const b = $("todayDone"); b.textContent = S.done[d] ? "✓ Selesai" : "Tandai selesai"; b.classList.toggle("is-done", !!S.done[d]);
   b.onclick = () => { if (!S.done[d] && p.t === "Tryout") { S.done[d] = true; save(); renderAll(); openModal(d); } else toggle(d); };
 }
@@ -187,12 +201,24 @@ async function loadPelamar(force) {
 }
 function rows() { return pelamar.data.rows.map(r => ({ ...r, rasio: r.rasio ?? (r.submit / r.kebutuhan), persenSubmit: r.persenSubmit ?? Math.round(r.submit / r.pelamar * 100), fav: isFav(r.instansi) })); }
 const norm = s => String(s || "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
-function isFav(name) { const a = norm(name), b = norm(P.instansi); return !!b && (a === b || (b.length > 6 && (a.includes(b) || b.includes(a)))); }
+/* Cocokkan nama instansi secara ketat (abaikan tanda baca, "RI", "Republik Indonesia"). */
+const normI = s => norm(s).replace(/\b(republik indonesia|ri)\b/g, "").replace(/\s+/g, " ").trim();
+function isFav(name) { const b = normI(P.instansi); return !!b && normI(name) === b; }
+/* "8 Desember 2026 pukul 09.30 WIB" -> "Update terakhir 8 Des 2026, 09.30 WIB" */
+function asOfText(a) {
+  const m = String(a || "").match(/(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})(?:\D+(\d{1,2})[.:](\d{2}))?/);
+  if (!m) return a ? "Update terakhir " + a : "–";
+  const bi = BULAN_L.findIndex(b => b.toLowerCase().startsWith(m[2].toLowerCase().slice(0, 3)));
+  return `Update terakhir ${+m[1]} ${bi >= 0 ? BULAN[bi] : m[2]} ${m[3]}${m[4] ? `, ${m[4].padStart(2, "0")}.${m[5]} WIB` : ""}`;
+}
 function renderPelamarMini() {
   const R = rows(), maxR = Math.max(...R.map(r => r.rasio));
-  let favs = R.filter(r => r.fav), note = "";
-  if (!favs.length) { favs = R.slice().sort((a, b) => b.submit - a.submit).slice(0, 3); note = `<p class="sub small" style="margin-bottom:10px">${P.instansi ? esc(P.instansi) + " belum ada di tabel ini (tabel hanya memuat instansi dengan pelamar terbanyak). " : ""}Instansi dengan submit terbanyak:</p>`; }
-  $("pelamarMini").innerHTML = note + `<div class="pm">${favs.map(r => { const [c, l] = statusOf(r.rasio); return `<div class="pmr fav"><div class="nm">${esc(r.instansi)}<small>${nf(r.submit)} submit · ${nf(r.kebutuhan)} kebutuhan · rasio ${r.rasio.toFixed(1).replace(".", ",")} : 1</small></div><span class="st ${c}">${l}</span><div class="bar"><i style="width:${Math.min(r.rasio / Math.max(maxR, 1) * 100, 100)}%;background:${c === "sk" ? "var(--red)" : c === "k" ? "var(--orange)" : c === "s" ? "var(--yellow)" : "var(--green)"}"></i></div></div>`; }).join("")}</div><p class="sub small" style="margin-top:12px">${pelamar.data.snapshot ? "Data tersimpan · " : ""}per ${esc(pelamar.data.asOf || "–")}</p>`;
+  const mine = R.filter(r => r.fav).slice(0, 1), top = R.filter(r => !r.fav).sort((a, b) => b.submit - a.submit);
+  const list = mine.length ? mine.concat(top.slice(0, 2)) : top.slice(0, 3);
+  const note = !mine.length && P.instansi ? `<p class="pmnote">${esc(P.instansi)} belum tersedia</p>` : "";
+  const col = c => c === "sk" ? "var(--red)" : c === "k" ? "var(--orange)" : c === "s" ? "var(--yellow)" : "var(--green)";
+  $("pelamarMini").innerHTML = note + `<div class="pm">${list.map(r => { const [c, l] = statusOf(r.rasio); return `<div class="pmr ${r.fav ? "fav" : ""}"><div class="nm">${esc(r.instansi)}<small>${nf(r.submit)} submit · ${nf(r.kebutuhan)} kebutuhan · rasio ${r.rasio.toFixed(1).replace(".", ",")} : 1</small></div><span class="st ${c}">${l}</span><div class="bar"><i style="width:${Math.min(r.rasio / Math.max(maxR, 1) * 100, 100)}%;background:${col(c)}"></i></div></div>`; }).join("")}</div>`;
+  $("pelamarFoot").textContent = asOfText(pelamar.data.asOf);
 }
 function renderPelamar() {
   const D = pelamar.data, R = rows(), { k, dir } = pelamar.sort;
@@ -200,7 +226,7 @@ function renderPelamar() {
   const tp = D.totalPelamar ?? R.reduce((s, r) => s + r.pelamar, 0), ts = D.totalSubmit ?? R.reduce((s, r) => s + r.submit, 0);
   $("pTot").textContent = nf(tp); $("pSub").textContent = nf(ts); $("pHold").textContent = nf(tp - ts);
   $("pSubPct").textContent = Math.round(ts / tp * 100) + "% pelamar sudah submit";
-  $("pAsOf").textContent = (D.snapshot ? "Data tersimpan · " : "Terbaru · ") + (D.asOf || "–");
+  $("pAsOf").textContent = asOfText(D.asOf);
   const cols = [["no", "#"], ["instansi", "Instansi"], ["kebutuhan", "Kebutuhan"], ["pelamar", "Pelamar"], ["submit", "Submit"], ["persenSubmit", "% Submit"], ["rasio", "Ketatnya"]];
   $("pTable").innerHTML = `<table><thead><tr>${cols.map(([c, l]) => `<th data-k="${c === "no" ? "pelamar" : c}">${l}${k === c ? (dir < 0 ? " ↓" : " ↑") : ""}</th>`).join("")}</tr></thead><tbody>${R.map((r, i) => { const [c, l] = statusOf(r.rasio); return `<tr class="${r.fav ? "fav" : ""}"><td>${i + 1}</td><td>${esc(r.instansi)}</td><td>${nf(r.kebutuhan)}</td><td>${nf(r.pelamar)}</td><td>${nf(r.submit)}</td><td>${r.persenSubmit}%<span class="sbar"><i style="width:${r.persenSubmit}%"></i></span></td><td><span class="st ${c}">${l} ${r.rasio.toFixed(1).replace(".", ",")} : 1</span></td></tr>`; }).join("")}</tbody></table>`;
   $("pTable").querySelectorAll("th").forEach(th => th.onclick = () => { const nk = th.dataset.k; pelamar.sort = { k: nk, dir: pelamar.sort.k === nk ? -pelamar.sort.dir : (nk === "instansi" ? 1 : -1) }; renderPelamar(); });
@@ -223,57 +249,99 @@ function reviewQuestions(d) {
   for (const p of PLAN) { if (p.d >= d) break; quizFor(p.d).questions.forEach(q => { const a = S.ans[q.id]; if (a != null && !isCorrect(q, a)) out.push({ ...q, id: "r:" + q.id, review: fmt(p.d) }); }); }
   return out.slice(-10);
 }
+function renderDayProg() {
+  const p = byDate[selDay], ex = S.extra[selDay] || [], qs = quizStats(selDay), el = $("dProg");
+  const tasks = [];
+  if (p.t !== "Istirahat") tasks.push(!!S.done[selDay]);
+  ex.forEach(e => tasks.push(!!e.done));
+  if (qs.n) tasks.push(qs.a >= qs.n);
+  if (!tasks.length) { el.className = "dprog"; el.innerHTML = `<div class="plbl"><span>Hari istirahat, tidak ada target</span></div>`; return; }
+  const dn = tasks.filter(Boolean).length, pct = Math.round(dn / tasks.length * 100), full = dn === tasks.length;
+  el.className = "dprog" + (full ? " full" : "");
+  el.innerHTML = `<div class="plbl"><span>Progres hari ini</span><b>${full ? "Semua selesai ✓" : `${dn} dari ${tasks.length} selesai · ${pct}%`}</b></div><div class="pbar"><i style="width:${pct}%;background:var(--orange)"></i></div>`;
+}
 function renderHarian() {
   const p = byDate[selDay], i = IDX[selDay];
   $("dTitle").textContent = fmtL(selDay); $("dSub").textContent = `Hari ke-${i + 1} dari ${PLAN.length} · Fase ${p.p}${selDay === TODAY ? " · hari ini" : ""}`;
   $("dPrev").disabled = i === 0; $("dNext").disabled = i === PLAN.length - 1;
   $("dPrev").style.opacity = i === 0 ? .3 : 1; $("dNext").style.opacity = i === PLAN.length - 1 ? .3 : 1;
-  const tg = $("dType"); tg.className = "tag " + p.t; tg.textContent = p.t;
   const ck = `<svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>`;
   $("dMain").className = "task main-task" + (S.done[selDay] ? " on" : "");
-  $("dMain").innerHTML = `<button class="cb ${S.done[selDay] ? "on" : ""}" id="mainCb">${ck}</button><div class="tx"><span>${esc(p.f)}</span><small>Kegiatan utama · ${S.min[selDay] ?? p.m} menit</small>${p.n ? `<small class="note">${esc(p.n)}</small>` : ""}</div>`;
+  $("dMain").innerHTML = `<button class="cb ${S.done[selDay] ? "on" : ""}" id="mainCb" aria-label="Tandai selesai">${ck}</button><div class="tx"><span class="tag ${p.t}">${p.t}</span><span style="display:block">${esc(p.f)}</span><small>Kegiatan utama · ${S.min[selDay] ?? p.m} menit</small>${p.n ? `<small class="note">${esc(p.n)}</small>` : ""}</div>`;
   $("mainCb").onclick = () => { if (!S.done[selDay] && p.t === "Tryout") { S.done[selDay] = true; save(); renderAll(); openModal(selDay); } else toggle(selDay); };
   const ex = S.extra[selDay] || [];
-  $("dExtras").innerHTML = ex.map((e, k) => `<div class="task ${e.done ? "on" : ""}"><button class="cb ${e.done ? "on" : ""}" data-k="${k}">${ck}</button><div class="tx"><span>${esc(e.text)}</span><small><span class="tag Tambahan" style="padding:2px 8px">Tambahan</span>${e.min ? " · " + e.min + " menit" : ""}</small></div><button class="del" data-del="${k}" aria-label="Hapus">×</button></div>`).join("");
+  $("dExtras").innerHTML = ex.map((e, k) => `<div class="task tbox ${e.done ? "on" : ""}"><button class="cb ${e.done ? "on" : ""}" data-k="${k}" aria-label="Tandai selesai">${ck}</button><div class="tx"><span class="ename" data-edit="${k}" title="Klik untuk ubah">${esc(e.text)}</span><small><span class="tag Tambahan" style="padding:2px 8px">Tambahan</span>${e.min ? " · " + e.min + " menit" : ""}</small></div><button class="del" data-del="${k}" aria-label="Hapus">×</button></div>`).join("");
   $("dExtras").querySelectorAll("[data-k]").forEach(b => b.onclick = () => { const e = S.extra[selDay][+b.dataset.k]; e.done = !e.done; save(); renderAll(); });
+  $("dExtras").querySelectorAll("[data-edit]").forEach(b => b.onclick = () => openAct(+b.dataset.edit));
   $("dExtras").querySelectorAll("[data-del]").forEach(b => b.onclick = () => { S.extra[selDay].splice(+b.dataset.del, 1); if (!S.extra[selDay].length) delete S.extra[selDay]; save(); renderAll(); toast("Kegiatan dihapus"); });
   const r = $("minRange"), v = S.min[selDay] ?? p.m; r.value = v; $("minLbl").textContent = v + " mnt";
   r.oninput = () => { $("minLbl").textContent = r.value + " mnt"; };
   r.onchange = () => { S.min[selDay] = +r.value; save(); renderAll(); };
   $("dRefs").innerHTML = refsFor(p).map(([t, u, d]) => `<a class="ref" href="${esc(u)}" target="_blank" rel="noopener"><span class="ri"><svg viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9"/></svg></span><span><b>${esc(t)}</b><span>${esc(d)}</span><span class="host">${esc(new URL(u).hostname)}</span></span></a>`).join("");
+  renderDayProg();
+  if (qDay !== selDay) { qDay = selDay; qPage = 0; }
   renderQuiz(p);
 }
+let qPage = 0, qDay = null;
+const perPage = () => window.innerWidth <= 720 ? 1 : 2;
 function renderQuiz(p) {
   const qz = quizFor(p.d);
-  let qs = qz.questions.slice();
   const review = (/Buku kesalahan|ganti sesi|ringan/.test(p.f)) ? reviewQuestions(p.d) : [];
-  qs = review.concat(qs);
-  const s = quizStats(p.d);
-  $("qScore").textContent = qs.length ? `${s.c} benar · ${s.a}/${s.n}` : "–";
-  $("qTopics").innerHTML = p.t === "Istirahat" ? "Hari ini istirahat. Tidak ada latihan soal." : `${p.t === "Tryout" ? "Hari tryout: kerjakan tryout lengkap di situs tryout, lalu 6 soal pemanasan ini kalau sempat. " : ""}Topik: <b class="w">${esc(qz.topics.join(", "))}</b>${review.length ? ` · plus <b class="w">${review.length} soal yang pernah salah</b>` : ""}. Tingkat kesulitan naik tiap fase.`;
+  const qs = review.concat(qz.questions);
+  let a = 0, c = 0; qs.forEach(q => { const v = S.ans[q.id]; if (v != null) { a++; if (isCorrect(q, v)) c++; } });
+  const n = qs.length, w = x => n ? x / n * 100 : 0;
+  $("qSum").style.display = n ? "" : "none";
+  $("qSum").innerHTML = n ? `<div class="plbl"><span>Progres latihan</span><b>${a}/${n} dijawab</b></div>
+    <div class="pbar"><i style="width:${w(c)}%;background:var(--green)"></i><i style="width:${w(a - c)}%;background:var(--red)"></i></div>
+    <div class="qleg"><span><i style="background:var(--green)"></i>${c} benar</span><span><i style="background:var(--red)"></i>${a - c} salah</span><span><i style="background:#3a3a40"></i>${n - a} belum</span></div>
+    <div class="qtop"><span style="margin-right:4px">Topik</span>${qz.topics.map(t => `<span class="chip">${esc(t)}</span>`).join("")}${review.length ? `<span class="chip" style="background:rgba(255,107,107,.16);color:var(--red)">+${review.length} soal ulang</span>` : ""}</div>` : "";
   const tabs = ["Semua", "TIU", "TWK", "TKP", "Belum dijawab", "Salah"];
-  $("qFilter").innerHTML = qs.length ? tabs.map(t => `<button class="${qFilter === t ? "on" : ""}">${t}</button>`).join("") : "";
-  $("qFilter").querySelectorAll("button").forEach(b => b.onclick = () => { qFilter = b.textContent; renderQuiz(p); });
-  const vis = qs.filter(q => { const a = S.ans[q.id]; return qFilter === "Semua" || q.group === qFilter || (qFilter === "Belum dijawab" && a == null) || (qFilter === "Salah" && a != null && !isCorrect(q, a)); });
+  $("qFilter").innerHTML = n ? tabs.map(t => `<button class="${qFilter === t ? "on" : ""}">${t}</button>`).join("") : "";
+  $("qFilter").querySelectorAll("button").forEach(b => b.onclick = () => { qFilter = b.textContent; qPage = 0; renderQuiz(p); });
+  const vis = qs.filter(q => { const v = S.ans[q.id]; return qFilter === "Semua" || q.group === qFilter || (qFilter === "Belum dijawab" && v == null) || (qFilter === "Salah" && v != null && !isCorrect(q, v)); });
+  const pp = perPage(), pages = Math.max(1, Math.ceil(vis.length / pp));
+  qPage = Math.min(qPage, pages - 1);
+  const page = vis.slice(qPage * pp, qPage * pp + pp);
   const L = "ABCDE";
-  $("quiz").innerHTML = (vis.length ? `<div class="quiz">${vis.map(q => {
-    const a = S.ans[q.id], done = a != null, n = qs.indexOf(q) + 1;
-    return `<div class="q" data-id="${esc(q.id)}"><div class="qh"><span class="tag ${q.group === "TKP" ? "Tryout" : q.group === "TWK" ? "Istirahat" : "Belajar"}">${q.group} · ${esc(q.topicLabel)}</span><span class="lv ${q.level}">${q.level}</span>${q.review ? `<span class="lv sulit">ulang · ${q.review}</span>` : ""}<span class="qn">No. ${n}</span></div>
+  $("quiz").innerHTML = (page.length ? `<div class="quiz${pp === 1 ? " one" : ""}">${page.map(q => {
+    const v = S.ans[q.id], done = v != null, no = qs.indexOf(q) + 1;
+    return `<div class="q" data-id="${esc(q.id)}"><div class="qh"><span class="tag ${q.group === "TKP" ? "Tryout" : q.group === "TWK" ? "Istirahat" : "Belajar"}">${q.group} · ${esc(q.topicLabel)}</span><span class="lv ${q.level}">${q.level}</span>${q.review ? `<span class="lv sulit">ulang · ${q.review}</span>` : ""}<span class="qn">No. ${no}</span></div>
       <p class="qt">${esc(q.q)}</p><div class="opts">${q.options.map((o, k) => {
-        let cls = ""; if (done) { if (q.points) cls = q.points[k] === 5 ? "right" : k === a ? "wrong" : ""; else cls = k === q.answer ? "right" : k === a ? "wrong" : ""; }
+        let cls = ""; if (done) { if (q.points) cls = q.points[k] === 5 ? "right" : k === v ? "wrong" : ""; else cls = k === q.answer ? "right" : k === v ? "wrong" : ""; }
         return `<button class="opt ${cls}" data-k="${k}" ${done ? "disabled" : ""}><span class="ol">${L[k]}</span><span>${esc(o)}</span>${done && q.points ? `<span class="pt">${q.points[k]} poin</span>` : ""}</button>`;
-      }).join("")}</div>${done ? `<div class="exp"><b>${isCorrect(q, a) ? (q.points ? "Nilai maksimal (5)." : "Benar!") : q.points ? `Kamu dapat ${q.points[a]} poin.` : "Belum tepat."}</b> ${esc(q.exp)}</div>` : ""}</div>`;
-  }).join("")}</div>` : `<div class="empty"><div><b>${qs.length ? "Tidak ada soal di filter ini" : "Tidak ada latihan untuk hari ini"}</b><span class="sub">${qs.length ? "Coba filter lain." : "Istirahat juga bagian dari strategi."}</span></div></div>`)
-    + (s.a ? `<button class="btn qreset" id="qReset">Ulangi latihan hari ini</button>` : "");
-  $("quiz").querySelectorAll(".q").forEach(el => el.querySelectorAll(".opt:not([disabled])").forEach(b => b.onclick = () => { S.ans[el.dataset.id] = +b.dataset.k; save(); renderQuiz(p); renderTop(); }));
-  if ($("qReset")) $("qReset").onclick = () => { if (!confirm("Hapus jawaban latihan hari ini?")) return; qs.forEach(q => delete S.ans[q.id]); save(); renderAll(); };
+      }).join("")}</div>${done ? `<div class="exp"><b>${isCorrect(q, v) ? (q.points ? "Nilai maksimal (5)." : "Benar!") : q.points ? `Kamu dapat ${q.points[v]} poin.` : "Belum tepat."}</b> ${esc(q.exp)}</div>` : ""}</div>`;
+  }).join("")}</div>
+  <div class="qnav"><button class="pill" id="qPrev" ${qPage === 0 ? "disabled" : ""}>‹ Sebelumnya</button><span>Soal ${qPage * pp + 1}${page.length > 1 ? "–" + (qPage * pp + page.length) : ""} dari ${vis.length}</span><button class="pill" id="qNext" ${qPage >= pages - 1 ? "disabled" : ""}>Berikutnya ›</button></div>`
+    : `<div class="empty"><div><b>${n ? "Tidak ada soal di filter ini" : "Tidak ada latihan untuk hari ini"}</b><span class="sub">${n ? "Coba filter lain." : "Istirahat juga bagian dari strategi."}</span></div></div>`)
+    + (a ? `<button class="btn qreset" id="qReset">Ulangi latihan hari ini</button>` : "");
+  $("quiz").querySelectorAll(".q").forEach(el => el.querySelectorAll(".opt:not([disabled])").forEach(b => b.onclick = () => { S.ans[el.dataset.id] = +b.dataset.k; save(); renderQuiz(p); renderDayProg(); }));
+  const go = d => { qPage += d; renderQuiz(p); $("qSum").scrollIntoView({ behavior: "smooth", block: "start" }); };
+  if ($("qPrev")) { $("qPrev").onclick = () => go(-1); $("qNext").onclick = () => go(1); }
+  if ($("qReset")) $("qReset").onclick = () => { if (!confirm("Hapus jawaban latihan hari ini?")) return; qs.forEach(q => delete S.ans[q.id]); qPage = 0; save(); renderAll(); };
 }
 $("dPrev").onclick = () => { const i = IDX[selDay]; if (i > 0) openDay(PLAN[i - 1].d); };
 $("dNext").onclick = () => { const i = IDX[selDay]; if (i < PLAN.length - 1) openDay(PLAN[i + 1].d); };
-$("addForm").onsubmit = e => {
-  e.preventDefault(); const t = $("addText").value.trim(); if (!t) return;
-  (S.extra[selDay] = S.extra[selDay] || []).push({ text: t, min: Math.min(+$("addMin").value || 0, 600), done: false });
-  $("addText").value = ""; $("addMin").value = ""; save(); renderAll(); toast("Kegiatan ditambahkan");
+
+/* Pop-up tambah / ubah kegiatan */
+let actIdx = null;
+const AM = $("actModal");
+function openAct(k = null) {
+  actIdx = k; const e = k != null ? S.extra[selDay][k] : null;
+  $("actTitle").textContent = e ? "Ubah kegiatan" : "Tambah kegiatan";
+  $("actSub").textContent = fmtL(selDay);
+  $("actText").value = e ? e.text : ""; $("actMin").value = e && e.min ? e.min : ""; $("actErr").textContent = "";
+  AM.classList.add("open"); setTimeout(() => $("actText").focus(), 50);
+}
+$("btnAdd").onclick = () => openAct(null);
+$("actCancel").onclick = () => AM.classList.remove("open");
+AM.onclick = e => { if (e.target === AM) AM.classList.remove("open"); };
+$("actForm").onsubmit = e => {
+  e.preventDefault(); const t = $("actText").value.trim();
+  if (!t) { $("actErr").textContent = "Isi nama kegiatan dulu."; return; }
+  const min = Math.min(+$("actMin").value || 0, 600);
+  if (actIdx != null) Object.assign(S.extra[selDay][actIdx], { text: t, min });
+  else (S.extra[selDay] = S.extra[selDay] || []).push({ text: t, min, done: false });
+  AM.classList.remove("open"); save(); renderAll(); toast(actIdx != null ? "Kegiatan diubah" : "Kegiatan ditambahkan");
 };
 
 /* ---------- jadwal ---------- */
@@ -413,17 +481,17 @@ function combo(el, getItems, onPick) {
 function seg(name, opts, val) { return `<div class="seg" data-name="${name}" data-val="${esc(val)}">${opts.map(([v, l]) => `<button type="button" data-v="${esc(v)}" class="${String(v) === String(val) ? "on" : ""}">${l}</button>`).join("")}</div>`; }
 function formHTML(p) {
   const ft = p.firstTryout || {};
-  return `<div class="pf-step" data-step="0"><h3>Kamu &amp; formasi incaran</h3>
+  return `<div class="pf-step" data-step="0"><h3>Target Formasi</h3>
     <div class="field"><label>Nama panggilan</label><input name="nama" maxlength="30" value="${esc(p.nama || "")}" placeholder="misal: Fikry"></div>
-    <div class="field"><label>Instansi incaran</label><div class="combo" id="cbIns"><input name="instansi" value="${esc(p.instansi || "")}" placeholder="Cari instansi, misal: pertanian"><div class="clist"></div></div></div>
-    <div class="field"><label>Jabatan incaran</label><div class="combo" id="cbJab"><input name="jabatan" value="${esc(p.jabatan || "")}" placeholder="Cari jabatan, misal: pranata komputer"><div class="clist"></div></div><span class="hint">Daftar memuat jabatan terbanyak di instansi itu + jabatan umum. Tidak ada? Ketik sendiri.</span></div>
+    <div class="field"><label>Target Instansi</label><div class="combo" id="cbIns"><input name="instansi" value="${esc(p.instansi || "")}" placeholder="Cari instansi, misal: pertanian"><div class="clist"></div></div><span class="hint">Jika tidak tersedia, silahkan ketik sendiri atau tulis Lainnya</span></div>
+    <div class="field"><label>Target Jabatan</label><div class="combo" id="cbJab"><input name="jabatan" value="${esc(p.jabatan || "")}" placeholder="Cari jabatan, misal: pranata komputer"><div class="clist"></div></div><span class="hint">Jika tidak tersedia, silahkan ketik sendiri atau tulis Lainnya</span></div>
     <div class="pf-row">
-      <div class="field"><label>Unit / lokasi penempatan <span class="optl">opsional</span></label><input name="lokasi" maxlength="60" value="${esc(p.lokasi || "")}" placeholder="misal: Pusdatin, Jakarta"></div>
+      <div class="field"><label>Unit / lokasi penempatan (opsional)</label><input name="lokasi" maxlength="60" value="${esc(p.lokasi || "")}" placeholder="misal: Pusdatin, Jakarta"></div>
       <div class="field"><label>Jenis formasi</label><select name="formasi">${Object.entries(SKDPlan.FORMASI).map(([k, f]) => `<option value="${k}" ${p.formasi === k ? "selected" : ""}>${f.label}</option>`).join("")}</select></div>
     </div>
     <label class="chk"><input type="checkbox" name="sudahSubmit" ${p.sudahSubmit ? "checked" : ""}><span>Saya sudah submit lamaran di SSCASN<br><span class="small" style="color:var(--dim)">Kalau belum, jadwal minggu pertama ikut memuat persiapan dokumen &amp; submit.</span></span></label>
   </div>
-  <div class="pf-step" data-step="1"><h3>Jadwal belajar</h3>
+  <div class="pf-step" data-step="1"><h3>Jadwal Belajar</h3>
     <div class="pf-row">
       <div class="field"><label>Mulai belajar</label><input type="date" name="startDate" value="${p.startDate}"></div>
       <div class="field"><label>Tanggal SKD</label><input type="date" name="skdDate" value="${p.skdDate}"></div>
@@ -433,8 +501,8 @@ function formHTML(p) {
     <div class="field"><label>Weekend</label>${seg("weekend", [["libur", "Libur"], ["opsional", "Opsional (ganti bolos)"], ["aktif", "Tetap belajar"]], p.weekend)}</div>
     <div class="field"><label>Hari tryout mingguan</label>${seg("tryoutDay", HARI_TRY, p.tryoutDay)}</div>
   </div>
-  <div class="pf-step" data-step="2"><h3>Titik awal &amp; target</h3>
-    <div class="field"><label>Skor tryout pertama <span class="optl">opsional</span></label>
+  <div class="pf-step" data-step="2"><h3>Titik Awal &amp; Target</h3>
+    <div class="field"><label>Skor tryout pertama (opsional)</label>
       <div class="pf-row" style="grid-template-columns:repeat(3,1fr)"><input type="number" name="ftTwk" min="0" max="150" placeholder="TWK" value="${ft.twk ?? ""}" inputmode="numeric"><input type="number" name="ftTiu" min="0" max="175" placeholder="TIU" value="${ft.tiu ?? ""}" inputmode="numeric"><input type="number" name="ftTkp" min="0" max="225" placeholder="TKP" value="${ft.tkp ?? ""}" inputmode="numeric"></div>
       <span class="hint">${S.tryouts.length ? `Kamu sudah mencatat ${S.tryouts.length} skor tryout, jadi ini boleh dikosongkan.` : "Belum pernah tryout? Kosongkan saja, hari pertama jadwalmu jadi tryout diagnosis."}</span></div>
     <div class="field"><label>Bagian yang paling ingin dikejar</label>${seg("weak", [["auto", "Otomatis"], ["TIU", "TIU (hitungan & logika)"], ["TWK", "TWK"], ["TKP", "TKP"]], p.weak)}<span class="hint">Otomatis = dari skor tryout di atas (bagian paling jauh dari ambang batas). Kalau kosong, dianggap TIU.</span></div>
@@ -564,7 +632,7 @@ function renderAll() {
   else if (view === "referensi") renderRefs();
   else if (view === "pengaturan") renderSettings();
 }
-let rsz; window.addEventListener("resize", () => { clearTimeout(rsz); rsz = setTimeout(() => { if (view === "ringkasan") renderChart("chartMini", "insightMini", 250); else if (view === "tryout") renderChart("chartFull", "insightFull", 320); }, 150); });
+let rsz, lastPP = perPage(); window.addEventListener("resize", () => { clearTimeout(rsz); rsz = setTimeout(() => { applySide(); if (view === "harian" && perPage() !== lastPP) { lastPP = perPage(); qPage = 0; renderQuiz(byDate[selDay]); } if (view === "ringkasan") renderChart("chartMini", "insightMini", 250); else if (view === "tryout") renderChart("chartFull", "insightFull", 320); }, 150); });
 route();
 if (!pelamar.loaded) loadPelamar();
 if (!S.profile) openOnboarding();

@@ -18,11 +18,19 @@ const auth = getAuth(app);
 const db = getFirestore(app);
 const DEVICE = (() => { try { let d = localStorage.getItem("skd-device"); if (!d) { d = Math.random().toString(36).slice(2, 10); localStorage.setItem("skd-device", d); } return d; } catch (e) { return "x"; } })();
 
-const btn = document.getElementById("btnSync"), lbl = document.getElementById("syncLbl");
+const btn = document.getElementById("btnSync"), lbl = document.getElementById("syncLbl"), info = document.getElementById("syncInfo");
 let user = null, ref = null, unsub = null, timer = null, ready = false, lastJson = "";
 
-function status(cls, text) { btn.classList.remove("on", "busy", "err"); if (cls) btn.classList.add(cls); lbl.textContent = text; }
-const jam = () => new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+/* Tombol menampilkan email; teks di sebelahnya menampilkan status sinkron. */
+const BLN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+const waktu = t => { const d = new Date(t || Date.now()), p = n => String(n).padStart(2, "0"); return `${d.getDate()} ${BLN[d.getMonth()]} ${d.getFullYear()}, ${p(d.getHours())}.${p(d.getMinutes())}`; };
+const jam = t => "Update terakhir " + waktu(t);
+function status(cls, text) {
+  btn.classList.remove("on", "busy", "err"); if (cls) btn.classList.add(cls);
+  lbl.textContent = user ? user.email : "Masuk dengan Google";
+  btn.title = user ? "Masuk sebagai " + user.email + " · klik untuk keluar" : "Sinkron progres antar perangkat";
+  info.textContent = text; info.classList.toggle("err", cls === "err");
+}
 
 /* Gabungan data lokal dan cloud saat login pertama di perangkat ini, supaya tidak ada yang hilang. */
 function merge(a, b) {
@@ -45,7 +53,7 @@ async function upload(state) {
   const json = JSON.stringify(state);
   if (json === lastJson) return;
   status("busy", "Menyimpan…");
-  try { await setDoc(ref, { json, device: DEVICE, updatedAt: Date.now() }); lastJson = json; status("on", "Tersinkron " + jam()); }
+  try { await setDoc(ref, { json, device: DEVICE, updatedAt: Date.now() }); lastJson = json; status("on", jam()); }
   catch (e) { console.error(e); status("err", "Gagal sinkron"); }
 }
 
@@ -65,15 +73,15 @@ async function start(u) {
       if (!s.exists() || s.metadata.hasPendingWrites) return;
       const d = s.data(); if (d.device === DEVICE || d.json === lastJson) return;
       lastJson = d.json; window.SKD.replace(JSON.parse(d.json));
-      status("on", "Tersinkron " + jam()); window.SKD.toast("Progres diperbarui dari perangkat lain");
+      status("on", jam(d.updatedAt)); window.SKD.toast("Progres diperbarui dari perangkat lain");
     }, e => { console.error(e); status("err", "Gagal sinkron"); });
-    status("on", "Tersinkron " + jam());
+    status("on", jam());
   } catch (e) {
     console.error(e); ready = false;
     status("err", e.code === "permission-denied" ? "Akses ditolak (cek Rules)" : "Gagal sinkron");
   }
 }
-function stop() { ready = false; if (unsub) unsub(); unsub = null; ref = null; user = null; lastJson = ""; status("", "Masuk & sinkron"); }
+function stop() { ready = false; if (unsub) unsub(); unsub = null; ref = null; user = null; lastJson = ""; status("", ""); }
 
 btn.onclick = async () => {
   if (user) {
