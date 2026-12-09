@@ -1,0 +1,90 @@
+// Sinkron progres antar perangkat lewat Firebase (login Google + Firestore).
+// Data disimpan di dokumen users/{uid}; aturan Firestore membatasi akses hanya ke pemiliknya.
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, doc, getDoc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyD5yS5Gcu7rkT3Zpl4bs8FdzjLRc7NDdSE",
+  authDomain: "skd-dashboard-b1b64.firebaseapp.com",
+  projectId: "skd-dashboard-b1b64",
+  storageBucket: "skd-dashboard-b1b64.firebasestorage.app",
+  messagingSenderId: "54235944286",
+  appId: "1:54235944286:web:6e1c3b1ffe27d3bc642bcf"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const DEVICE = (() => { try { let d = localStorage.getItem("skd-device"); if (!d) { d = Math.random().toString(36).slice(2, 10); localStorage.setItem("skd-device", d); } return d; } catch (e) { return "x"; } })();
+
+const btn = document.getElementById("btnSync"), lbl = document.getElementById("syncLbl");
+let user = null, ref = null, unsub = null, timer = null, ready = false, lastJson = "";
+
+function status(cls, text) { btn.classList.remove("on", "busy", "err"); if (cls) btn.classList.add(cls); lbl.textContent = text; }
+const jam = () => new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+
+/* Gabungan data lokal dan cloud saat login pertama di perangkat ini, supaya tidak ada yang hilang. */
+function merge(a, b) {
+  const out = { done: { ...b.done, ...a.done }, min: { ...b.min, ...a.min }, mood: { ...b.mood, ...a.mood }, ans: { ...b.ans, ...a.ans }, extra: {}, tryouts: [] };
+  const seen = new Set();
+  [...(b.tryouts || []), ...(a.tryouts || [])].forEach(t => { const k = `${t.date}|${t.twk}|${t.tiu}|${t.tkp}`; if (!seen.has(k)) { seen.add(k); out.tryouts.push(t); } });
+  new Set([...Object.keys(b.extra || {}), ...Object.keys(a.extra || {})]).forEach(d => {
+    const list = [], s = new Map();
+    [...((b.extra || {})[d] || []), ...((a.extra || {})[d] || [])].forEach(e => { const k = e.text; if (s.has(k)) { if (e.done) s.get(k).done = true; } else { const c = { ...e }; s.set(k, c); list.push(c); } });
+    out.extra[d] = list;
+  });
+  return out;
+}
+
+async function upload(state) {
+  if (!ref) return;
+  const json = JSON.stringify(state);
+  if (json === lastJson) return;
+  status("busy", "Menyimpan…");
+  try { await setDoc(ref, { json, device: DEVICE, updatedAt: Date.now() }); lastJson = json; status("on", "Tersinkron " + jam()); }
+  catch (e) { console.error(e); status("err", "Gagal sinkron"); }
+}
+
+window.SKDSync = { push(state) { if (!ready) return; clearTimeout(timer); timer = setTimeout(() => upload(state), 800); } };
+
+async function start(u) {
+  user = u; ref = doc(db, "users", u.uid); status("busy", "Menyinkronkan…");
+  try {
+    const snap = await getDoc(ref);
+    const local = window.SKD.get();
+    const remote = snap.exists() ? JSON.parse(snap.data().json || "{}") : null;
+    const merged = remote ? merge(local, remote) : local;
+    window.SKD.replace(merged);
+    ready = true;
+    await upload(merged);
+    unsub = onSnapshot(ref, s => {
+      if (!s.exists() || s.metadata.hasPendingWrites) return;
+      const d = s.data(); if (d.device === DEVICE || d.json === lastJson) return;
+      lastJson = d.json; window.SKD.replace(JSON.parse(d.json));
+      status("on", "Tersinkron " + jam()); window.SKD.toast("Progres diperbarui dari perangkat lain");
+    }, e => { console.error(e); status("err", "Gagal sinkron"); });
+    status("on", "Tersinkron " + jam());
+  } catch (e) {
+    console.error(e); ready = false;
+    status("err", e.code === "permission-denied" ? "Akses ditolak (cek Rules)" : "Gagal sinkron");
+  }
+}
+function stop() { ready = false; if (unsub) unsub(); unsub = null; ref = null; user = null; lastJson = ""; status("", "Masuk & sinkron"); }
+
+btn.onclick = async () => {
+  if (user) {
+    if (confirm(`Keluar dari ${user.email}? Data tetap tersimpan di perangkat ini dan di cloud.`)) { await signOut(auth); window.SKD.toast("Sudah keluar"); }
+    return;
+  }
+  const provider = new GoogleAuthProvider();
+  try { await signInWithPopup(auth, provider); }
+  catch (e) {
+    if (e.code === "auth/popup-blocked" || e.code === "auth/operation-not-supported-in-this-environment") return signInWithRedirect(auth, provider);
+    if (e.code === "auth/unauthorized-domain") { status("err", "Domain belum diizinkan"); alert("Domain ini belum didaftarkan di Firebase → Authentication → Settings → Authorized domains."); return; }
+    if (e.code !== "auth/popup-closed-by-user" && e.code !== "auth/cancelled-popup-request") { console.error(e); status("err", "Gagal masuk"); }
+  }
+};
+
+getRedirectResult(auth).catch(e => console.error(e));
+onAuthStateChanged(auth, u => { if (u) start(u); else stop(); });

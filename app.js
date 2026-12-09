@@ -25,7 +25,13 @@ function load() {
   let x = null; try { x = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
   return Object.assign({ done: {}, min: {}, mood: {}, tryouts: [], extra: {}, ans: {} }, x && x.done ? x : {});
 }
-function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} if (window.SKDSync) window.SKDSync.push(S); }
+/* Jembatan untuk sync.js (Firebase): baca state, ganti state dari cloud tanpa memicu upload ulang. */
+window.SKD = {
+  get: () => S,
+  replace(x) { S = Object.assign({ done: {}, min: {}, mood: {}, tryouts: [], extra: {}, ans: {} }, x); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} renderAll(); },
+  toast: m => toast(m)
+};
 
 /* ---------- utils ---------- */
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;

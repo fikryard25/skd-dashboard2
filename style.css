@@ -32,6 +32,12 @@ svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-l
 .sbtn svg{width:18px;height:18px;flex:none}.sbtn:hover{color:var(--text);background:var(--card)}
 
 .main{margin-left:var(--side);padding:28px 28px 70px;max-width:calc(1320px + var(--side))}
+
+.topact{display:flex;gap:10px;flex-wrap:wrap}
+.btn.sync .sdot{width:9px;height:9px;border-radius:50%;background:var(--dim);flex:none}
+.btn.sync.on .sdot{background:var(--green);box-shadow:0 0 0 3px rgba(52,217,138,.18)}
+.btn.sync.busy .sdot{background:var(--yellow)}
+.btn.sync.err .sdot{background:var(--red)}
 header.top{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:22px;flex-wrap:wrap}
 header.top h1{font-size:26px;font-weight:500;letter-spacing:-.02em}
 .sub{color:var(--muted);font-size:14px;line-height:1.55}.small{font-size:12.5px}
