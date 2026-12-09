@@ -41,7 +41,7 @@ const IDX = Object.fromEntries(PLAN.map((p, i) => [p.d, i]));
 const wajib = p => p.t !== "Opsional" && p.t !== "Istirahat";
 const focusDay = () => byDate[TODAY] ? TODAY : (TODAY < PLAN[0].d ? PLAN[0].d : PLAN[PLAN.length - 1].d);
 const quizCache = {};
-const quizFor = d => quizCache[d] || (quizCache[d] = SKDQuiz.forDay(byDate[d]));
+const quizFor = d => quizCache[d] || (quizCache[d] = SKDQuiz.forDay(byDate[d], IDX[d]));
 function toast(m) { const t = $("toast"); t.textContent = m; t.classList.add("show"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 1800); }
 function catsOf(f) { if (/tryout/i.test(f)) return ["Tryout"]; const c = ["TIU", "TWK", "TKP"].filter(k => f.includes(k)); return c.length ? c : ["Lainnya"]; }
 const isCorrect = (q, a) => q.points ? q.points[a] === 5 : a === q.answer;
@@ -88,22 +88,24 @@ function renderToday() {
   const b = $("todayDone"); b.textContent = S.done[d] ? "✓ Selesai" : "Tandai selesai"; b.classList.toggle("is-done", !!S.done[d]);
   b.onclick = () => { if (!S.done[d] && p.t === "Tryout") { S.done[d] = true; save(); renderAll(); openModal(d); } else toggle(d); };
 }
-function chartSVG(T, H) {
-  const W = 680, pl = 40, pb = 26, pt = 30, max = 550;
-  const show = T.slice(-12), n = show.length, slot = (W - pl) / Math.max(n, 5), bw = Math.min(slot * .5, 46);
+function chartSVG(T, H, W) {
+  const pl = 40, pb = 26, pt = 30, max = 550;
+  const cap = Math.max(4, Math.floor((W - pl) / 64)), show = T.slice(-cap), n = show.length, slot = (W - pl) / Math.max(n, Math.min(cap, 8)), bw = Math.min(slot * .55, 56);
   const y = v => pt + (H - pt - pb) * (1 - v / max);
   let g = "";
   [0, 100, 200, 300, 400, 500].forEach(v => { g += `<text x="0" y="${y(v) + 4}" fill="#5c5c64" font-size="11">${v}</text><line x1="${pl}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="#1f1f23"/>`; });
   g += `<line x1="${pl}" x2="${W}" y1="${y(TARGET)}" y2="${y(TARGET)}" stroke="#f4f4f5" stroke-dasharray="6 6" opacity=".55"/><text x="${W}" y="${y(TARGET) - 8}" fill="#8b8b93" font-size="11" text-anchor="end">target ${TARGET}</text>`;
   const best = show.reduce((bi, t, i, a) => total(t) > total(a[bi]) ? i : bi, 0);
   show.forEach((t, i) => {
-    const x = pl + slot * i + (slot - bw) / 2; let base = 0;
-    [["twk", "#b9b0ff"], ["tiu", "#8b7cf6"], ["tkp", "#ff5a2c"]].forEach(([k, c], j) => { const v = +t[k] || 0; g += `<rect x="${x}" y="${y(base + v)}" width="${bw}" height="${Math.max(y(base) - y(base + v), 0)}" fill="${c}" rx="${j === 2 ? 10 : 0}"/>`; base += v; });
+    const x = pl + slot * i + (slot - bw) / 2, tot = total(t), cid = "clip" + H + "_" + i; let base = 0;
+    g += `<clipPath id="${cid}"><rect x="${x}" y="${y(tot)}" width="${bw}" height="${y(0) - y(tot)}" rx="${Math.min(10, bw / 4)}"/></clipPath><g clip-path="url(#${cid})">`;
+    [["twk", "#b9b0ff"], ["tiu", "#8b7cf6"], ["tkp", "#ff5a2c"]].forEach(([k, c]) => { const v = +t[k] || 0; g += `<rect x="${x}" y="${y(base + v)}" width="${bw}" height="${Math.max(y(base) - y(base + v), 0)}" fill="${c}"/><rect x="${x}" y="${y(base + v)}" width="${bw}" height="1" fill="#141416" opacity="${base + v < tot ? .6 : 0}"/>`; base += v; });
+    g += `</g>`;
     g += `<rect class="bar" data-i="${S.tryouts.indexOf(t)}" x="${x}" y="${y(base)}" width="${bw}" height="${y(0) - y(base)}" fill="transparent" style="cursor:pointer"><title>Klik untuk ubah</title></rect>`;
     g += i === best ? `<rect x="${x + bw / 2 - 24}" y="${y(base) - 30}" width="48" height="22" rx="8" fill="#2a2640" stroke="#4b4380"/><text x="${x + bw / 2}" y="${y(base) - 15}" fill="#f4f4f5" font-size="12" text-anchor="middle">${total(t)}</text>` : `<text x="${x + bw / 2}" y="${y(base) - 8}" fill="#8b8b93" font-size="11" text-anchor="middle">${total(t)}</text>`;
     g += `<text x="${x + bw / 2}" y="${H - 6}" fill="#8b8b93" font-size="11" text-anchor="middle">${fmt(t.date)}</text>`;
   });
-  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${g}</svg>`;
+  return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${g}</svg>`;
 }
 function insightText(T) {
   if (!T.length) return "Skor aman untuk formasi incaranmu sekitar <b>337</b>, idealnya <b>350+</b>. Tiap bagian juga harus lolos ambang batasnya sendiri.";
@@ -114,7 +116,8 @@ function insightText(T) {
 }
 function renderChart(boxId, insId, H) {
   const T = [...S.tryouts].sort((a, b) => a.date.localeCompare(b.date)), box = $(boxId);
-  box.innerHTML = T.length ? `<div class="chartbox ${H > 260 ? "tall" : ""}">${chartSVG(T, H)}</div>` : `<div class="empty"><div><b>Belum ada skor tryout</b><span class="sub">Tryout pertama dijadwalkan ${fmt(PLAN[0].d)}. Tekan "+ Catat skor tryout".</span></div></div>`;
+  const W = Math.max(Math.floor(box.clientWidth || box.parentElement.clientWidth - 52), 260);
+  box.innerHTML = T.length ? `<div class="chartbox ${H > 260 ? "tall" : ""}">${chartSVG(T, H, W)}</div>` : `<div class="empty"><div><b>Belum ada skor tryout</b><span class="sub">Tryout pertama dijadwalkan ${fmt(PLAN[0].d)}. Tekan "+ Catat skor tryout".</span></div></div>`;
   box.querySelectorAll(".bar").forEach(b => b.onclick = () => openModal(null, +b.dataset.i));
   $(insId).innerHTML = insightText(T);
 }
@@ -238,7 +241,7 @@ function renderQuiz(p) {
   qs = review.concat(qs);
   const s = quizStats(p.d);
   $("qScore").textContent = qs.length ? `${s.c} benar · ${s.a}/${s.n}` : "–";
-  $("qTopics").innerHTML = p.t === "Istirahat" ? "Hari ini istirahat. Tidak ada latihan soal." : `${p.t === "Tryout" ? "Hari tryout: kerjakan tryout lengkap di situs tryout, lalu 5 soal pemanasan ini kalau sempat. " : ""}Topik: <b class="w">${esc(qz.topics.join(", "))}</b>${review.length ? ` · plus <b class="w">${review.length} soal yang pernah salah</b>` : ""}. Tingkat kesulitan naik tiap fase.`;
+  $("qTopics").innerHTML = p.t === "Istirahat" ? "Hari ini istirahat. Tidak ada latihan soal." : `${p.t === "Tryout" ? "Hari tryout: kerjakan tryout lengkap di situs tryout, lalu 6 soal pemanasan ini kalau sempat. " : ""}Topik: <b class="w">${esc(qz.topics.join(", "))}</b>${review.length ? ` · plus <b class="w">${review.length} soal yang pernah salah</b>` : ""}. Tingkat kesulitan naik tiap fase.`;
   const tabs = ["Semua", "TIU", "TWK", "TKP", "Belum dijawab", "Salah"];
   $("qFilter").innerHTML = qs.length ? tabs.map(t => `<button class="${qFilter === t ? "on" : ""}">${t}</button>`).join("") : "";
   $("qFilter").querySelectorAll("button").forEach(b => b.onclick = () => { qFilter = b.textContent; renderQuiz(p); });
@@ -354,6 +357,7 @@ function renderAll() {
   else if (view === "pelamar") renderPelamar();
   else if (view === "referensi") renderRefs();
 }
+let rsz; window.addEventListener("resize", () => { clearTimeout(rsz); rsz = setTimeout(() => { if (view === "ringkasan") renderChart("chartMini", "insightMini", 250); else if (view === "tryout") renderChart("chartFull", "insightFull", 320); }, 150); });
 route();
 if (!pelamar.loaded) loadPelamar();
 })();
