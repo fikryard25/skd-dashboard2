@@ -473,9 +473,16 @@
 
   /* Soal latihan untuk satu hari. idx = urutan hari dalam jadwal (0, 1, 2, ...). */
   /* Kalau jadwal lengkap tersedia, semua hari dibangun sekali secara berurutan supaya soal bank bergiliran rata. */
-  let built = null;
+  let built = null, planRef = null, weakSec = "TIU";
+  /* Ganti jadwal (dibuat dari profil) + bagian terlemah. Porsi soal harian mengikuti bagian terlemah. */
+  const MIX = {
+    TIU: { full: { num: 5, non: 2, twk: 3, tkp: 2 }, short: { num: 3, non: 1, twk: 1, tkp: 1 } },
+    TWK: { full: { num: 3, non: 1, twk: 6, tkp: 2 }, short: { num: 2, non: 1, twk: 2, tkp: 1 } },
+    TKP: { full: { num: 3, non: 1, twk: 3, tkp: 5 }, short: { num: 2, non: 1, twk: 1, tkp: 2 } }
+  };
+  function setPlan(plan, weak) { planRef = plan; weakSec = MIX[weak] ? weak : "TIU"; built = null; }
   function forDay(day, idx) {
-    const P = root.PLAN || (typeof PLAN !== "undefined" ? PLAN : null);
+    const P = planRef || root.PLAN || (typeof PLAN !== "undefined" ? PLAN : null);
     if (!built && P && P.some(p => p.d === (day && day.d))) {
       built = {}; Object.keys(counters).forEach(k => delete counters[k]);
       P.forEach((p, i) => { built[p.d] = makeDay(p, i, true); });
@@ -488,12 +495,12 @@
     idx = idx == null ? hash(day.d) % 60 : idx;
     const ph = phaseOf(day), dayT = topicsFor(day.f);
     const short = day.t === "Tryout" || day.t === "Opsional";
-    const plan = short ? { num: 3, non: 1, twk: 1, tkp: 1 } : { num: 5, non: 2, twk: 3, tkp: 2 };
+    const plan = MIX[weakSec][short ? "short" : "full"];
     const dNum = dayT.filter(t => NUMERIC.includes(t)), dNon = dayT.filter(t => TIU_NON.includes(t)), dTwk = dayT.filter(t => TWK.includes(t));
     const slots = [];
     for (let i = 0; i < plan.num; i++) slots.push(i < plan.num - 1 && dNum.length ? dNum[i % dNum.length] : NUMERIC[(idx * 3 + i) % NUMERIC.length]);
     for (let i = 0; i < plan.non; i++) slots.push(dNon.length ? dNon[i % dNon.length] : TIU_NON[(idx * 2 + i) % TIU_NON.length]);
-    for (let i = 0; i < plan.twk; i++) slots.push(i === plan.twk - 1 && plan.twk > 1 ? "kasus" : dTwk.length ? dTwk[i % dTwk.length] : TWK[(idx * 2 + i) % (TWK.length - 1)]);
+    for (let i = 0; i < plan.twk; i++) slots.push(i === plan.twk - 1 && plan.twk > 1 ? "kasus" : dTwk.length && i < 2 ? dTwk[i % dTwk.length] : TWK[(idx * 2 + i) % (TWK.length - 1)]);
     for (let i = 0; i < plan.tkp; i++) slots.push("tkp");
     const aspekKeys = Object.keys(ASPEK), seen = {}, out = [];
     slots.forEach((topic, i) => {
@@ -502,13 +509,13 @@
       if (GEN[topic]) q = GEN[topic](rng(hash(day.d + topic + i)), levelsFor(ph, i));
       else if (topic === "tkp") { const asp = aspekKeys[(idx * 2 + k - 1) % aspekKeys.length]; q = dress(fromBank("tkp", ph, seq ? null : idx + k - 1, asp), day.d + "tkp" + i); }
       else q = dress(fromBank(topic, ph, seq ? null : idx * 2 + k - 1), day.d + topic + i);
-      q.id = "v2:" + day.d + "#" + i; q.group = GROUP(topic);
+      q.id = "v3:" + day.d + "#" + i + ":" + (hash(q.q) % 46656).toString(36); q.group = GROUP(topic);
       q.topicLabel = topic === "tkp" ? ASPEK[q.aspek] : LABEL[topic] || topic;
       out.push(q);
     });
     return { topics: [...new Set(out.map(q => q.topicLabel))], questions: out };
   }
 
-  root.SKDQuiz = { forDay, topicsFor, LABEL, BANK, GEN };
+  root.SKDQuiz = { setPlan, forDay, topicsFor, LABEL, BANK, GEN };
   if (typeof module !== "undefined") module.exports = root.SKDQuiz;
 })(typeof window !== "undefined" ? window : globalThis);

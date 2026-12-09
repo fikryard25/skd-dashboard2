@@ -2,22 +2,16 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const KEY = "skd-tracker-v1";
-const PASS = { twk: 65, tiu: 80, tkp: 166 }, TARGET = 337, SKD = new Date(2027, 1, 2);
-const FAV = [/pertanian/i, /pusat statistik/i, /pendidikan tinggi/i];
+const MAXS = { twk: 150, tiu: 175, tkp: 225 };
+/* Diisi ulang oleh rebuild() dari profil pengguna. */
+let PLAN = [], byDate = {}, IDX = {}, P = {}, FM = { pass: { twk: 65, tiu: 80, tkp: 166 }, total: null }, WEAK = "TIU", TARGET = 350, SKD = new Date(2027, 1, 2), MILES = [], selDay = null;
 const HARI = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
 const HARI_L = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
 const BULAN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
 const BULAN_L = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
 const CAT_COL = { TIU: "var(--purple)", TWK: "var(--purple2)", TKP: "var(--orange)", Tryout: "var(--green)", Tambahan: "var(--yellow)", Lainnya: "#4a4a52" };
 const MOODS = [["😣", "Capek"], ["😕", "Kurang"], ["😐", "Biasa"], ["🙂", "Oke"], ["😃", "Semangat"]];
-const MILES = [
-  { d: "2026-12-16", t: "Submit SSCASN", s: "Batas aman · tutup 21 Des", c: "var(--orange)" },
-  { d: "2027-01-05", t: "Hasil administrasi", s: "5–8 Jan 2027", c: "var(--purple)" },
-  { d: "2027-02-02", t: "Pelaksanaan SKD", s: "2–21 Feb 2027", c: "var(--yellow)" },
-  { d: "2027-03-01", t: "Hasil SKD", s: "1–7 Mar 2027", c: "var(--green)" },
-  { d: "2027-03-30", t: "SKB CAT", s: "30 Mar–6 Apr 2027", c: "var(--purple)" }
-];
-const VIEWS = { ringkasan: ["Ringkasan", "Progres belajar SKD kamu sekilas"], harian: ["Belajar Harian", "Kegiatan, latihan soal, dan referensi per tanggal"], jadwal: ["Jadwal", "Rencana 8 minggu sampai SKD"], tryout: ["Skor Tryout", "Perkembangan nilai per bagian"], pelamar: ["Pelamar CPNS", "Jumlah pelamar dan submit CPNS 2026 per instansi"], referensi: ["Referensi", "Tempat latihan dan bahan belajar"] };
+const VIEWS = { ringkasan: ["Ringkasan", "Progres belajar SKD kamu sekilas"], harian: ["Belajar Harian", "Kegiatan, latihan soal, dan referensi per tanggal"], jadwal: ["Jadwal", "Rencana belajar sampai SKD"], tryout: ["Skor Tryout", "Perkembangan nilai per bagian"], pelamar: ["Pelamar CPNS", "Jumlah pelamar dan submit CPNS 2026 per instansi"], referensi: ["Referensi", "Tempat latihan dan bahan belajar"], pengaturan: ["Pengaturan", "Profil, formasi incaran, dan jadwal belajar"] };
 
 /* ---------- state ---------- */
 let S = load();
@@ -29,7 +23,7 @@ function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e
 /* Jembatan untuk sync.js (Firebase): baca state, ganti state dari cloud tanpa memicu upload ulang. */
 window.SKD = {
   get: () => S,
-  replace(x) { S = Object.assign({ done: {}, min: {}, mood: {}, tryouts: [], extra: {}, ans: {} }, x); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} renderAll(); },
+  replace(x) { const had = JSON.stringify(S.profile || null); S = Object.assign({ done: {}, min: {}, mood: {}, tryouts: [], extra: {}, ans: {} }, x); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} if (JSON.stringify(S.profile || null) !== had) { rebuild(); if (S.profile) closeOnboarding(); if (view === "pengaturan") renderSettings(); } renderAll(); },
   toast: m => toast(m)
 };
 
@@ -42,11 +36,9 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;"
 const nf = n => n == null ? "–" : Number(n).toLocaleString("id-ID");
 const total = t => (+t.twk || 0) + (+t.tiu || 0) + (+t.tkp || 0);
 const TODAY = iso(new Date());
-const byDate = Object.fromEntries(PLAN.map(p => [p.d, p]));
-const IDX = Object.fromEntries(PLAN.map((p, i) => [p.d, i]));
 const wajib = p => p.t !== "Opsional" && p.t !== "Istirahat";
 const focusDay = () => byDate[TODAY] ? TODAY : (TODAY < PLAN[0].d ? PLAN[0].d : PLAN[PLAN.length - 1].d);
-const quizCache = {};
+let quizCache = {};
 const quizFor = d => quizCache[d] || (quizCache[d] = SKDQuiz.forDay(byDate[d], IDX[d]));
 function toast(m) { const t = $("toast"); t.textContent = m; t.classList.add("show"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 1800); }
 function catsOf(f) { if (/tryout/i.test(f)) return ["Tryout"]; const c = ["TIU", "TWK", "TKP"].filter(k => f.includes(k)); return c.length ? c : ["Lainnya"]; }
@@ -69,6 +61,7 @@ function route() {
   if (view === "pelamar" && !pelamar.loaded) loadPelamar();
 }
 $("bottomNav").innerHTML = $("nav").innerHTML;
+rebuild();
 window.addEventListener("hashchange", route);
 const openDay = d => { location.hash = "#harian/" + d; };
 
@@ -113,17 +106,23 @@ function chartSVG(T, H, W) {
   });
   return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${g}</svg>`;
 }
+/* Ambang batas sesuai jenis formasi: umum per bagian, jalur khusus TIU + total. */
+function gaps(t) {
+  const g = Object.keys(FM.pass).map(k => ({ n: k.toUpperCase(), gap: (+t[k] || 0) - FM.pass[k] }));
+  if (FM.total) g.push({ n: "total", gap: total(t) - FM.total });
+  return g.sort((a, b) => a.gap - b.gap);
+}
+function passText() { return (FM.total ? `Ambang batas ${FM.label}: TIU ≥ ${FM.pass.tiu} dan total ≥ ${FM.total}` : `Ambang batas SKD CPNS 2026: TWK ${FM.pass.twk} · TIU ${FM.pass.tiu} · TKP ${FM.pass.tkp}`) + "."; }
 function insightText(T) {
-  if (!T.length) return "Skor aman untuk formasi incaranmu sekitar <b>337</b>, idealnya <b>350+</b>. Tiap bagian juga harus lolos ambang batasnya sendiri.";
-  const last = T[T.length - 1], diff = total(last) - total(T[0]);
-  const weak = [["TWK", "twk"], ["TIU", "tiu"], ["TKP", "tkp"]].map(([n, k]) => ({ n, gap: (+last[k] || 0) - PASS[k] })).sort((a, b) => a.gap - b.gap)[0];
+  if (!T.length) return `Target skormu <b>${TARGET}</b>. ${FM.total ? `Untuk formasi ${esc(FM.label.toLowerCase())}, TIU minimal <b>${FM.pass.tiu}</b> dan total minimal <b>${FM.total}</b>.` : "Tiap bagian juga harus lolos ambang batasnya sendiri (TWK 65, TIU 80, TKP 166)."}`;
+  const last = T[T.length - 1], diff = total(last) - total(T[0]), weak = gaps(last)[0];
   let m = T.length > 1 ? `Skor ${diff >= 0 ? "naik" : "turun"} <b>${diff >= 0 ? "+" : ""}${diff}</b> sejak tryout pertama. ` : `Skor awalmu <b>${total(last)}</b>. `;
-  return m + (weak.gap < 0 ? `Bagian <b>${weak.n}</b> masih <b>${-weak.gap} poin</b> di bawah ambang batas, prioritaskan ini.` : total(last) >= TARGET ? "Semua bagian lolos dan total sudah di atas target. Pertahankan!" : `Semua bagian sudah lolos ambang batas. Kejar total ke <b>${TARGET}+</b>.`);
+  return m + (weak.gap < 0 ? `${weak.n === "total" ? "Total skor" : "Bagian <b>" + weak.n + "</b>"} masih <b>${-weak.gap} poin</b> di bawah ambang batas, prioritaskan ini.` : total(last) >= TARGET ? "Sudah lolos ambang batas dan total di atas target. Pertahankan!" : `Sudah lolos ambang batas. Kejar total ke <b>${TARGET}+</b>.`);
 }
 function renderChart(boxId, insId, H) {
   const T = [...S.tryouts].sort((a, b) => a.date.localeCompare(b.date)), box = $(boxId);
   const W = Math.max(Math.floor(box.clientWidth || box.parentElement.clientWidth - 52), 260);
-  box.innerHTML = T.length ? `<div class="chartbox ${H > 260 ? "tall" : ""}">${chartSVG(T, H, W)}</div>` : `<div class="empty"><div><b>Belum ada skor tryout</b><span class="sub">Tryout pertama dijadwalkan ${fmt(PLAN[0].d)}. Tekan "+ Catat skor tryout".</span></div></div>`;
+  box.innerHTML = T.length ? `<div class="chartbox ${H > 260 ? "tall" : ""}">${chartSVG(T, H, W)}</div>` : `<div class="empty"><div><b>Belum ada skor tryout</b><span class="sub">${(() => { const n = PLAN.find(p => p.t === "Tryout" && p.d >= TODAY); return n ? `Tryout berikutnya dijadwalkan ${fmt(n.d)}. ` : ""; })()}Tekan "+ Catat skor tryout".</span></div></div>`;
   box.querySelectorAll(".bar").forEach(b => b.onclick = () => openModal(null, +b.dataset.i));
   $(insId).innerHTML = insightText(T);
 }
@@ -186,10 +185,14 @@ async function loadPelamar(force) {
   } catch (e) { pelamar.data = PELAMAR_SNAPSHOT; if (force) toast("Tidak bisa ambil data terbaru, pakai data tersimpan"); }
   renderPelamar(); renderPelamarMini();
 }
-function rows() { return pelamar.data.rows.map(r => ({ ...r, rasio: r.rasio ?? (r.submit / r.kebutuhan), persenSubmit: r.persenSubmit ?? Math.round(r.submit / r.pelamar * 100), fav: FAV.some(f => f.test(r.instansi)) })); }
+function rows() { return pelamar.data.rows.map(r => ({ ...r, rasio: r.rasio ?? (r.submit / r.kebutuhan), persenSubmit: r.persenSubmit ?? Math.round(r.submit / r.pelamar * 100), fav: isFav(r.instansi) })); }
+const norm = s => String(s || "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+function isFav(name) { const a = norm(name), b = norm(P.instansi); return !!b && (a === b || (b.length > 6 && (a.includes(b) || b.includes(a)))); }
 function renderPelamarMini() {
-  const R = rows(), favs = R.filter(r => r.fav), maxR = Math.max(...R.map(r => r.rasio));
-  $("pelamarMini").innerHTML = `<div class="pm">${favs.map(r => { const [c, l] = statusOf(r.rasio); return `<div class="pmr fav"><div class="nm">${esc(r.instansi)}<small>${nf(r.submit)} submit · ${nf(r.kebutuhan)} kebutuhan · rasio ${r.rasio.toFixed(1).replace(".", ",")} : 1</small></div><span class="st ${c}">${l}</span><div class="bar"><i style="width:${Math.min(r.rasio / Math.max(maxR, 1) * 100, 100)}%;background:${c === "sk" ? "var(--red)" : c === "k" ? "var(--orange)" : c === "s" ? "var(--yellow)" : "var(--green)"}"></i></div></div>`; }).join("")}</div><p class="sub small" style="margin-top:12px">${pelamar.data.snapshot ? "Data tersimpan · " : ""}per ${esc(pelamar.data.asOf || "–")}</p>`;
+  const R = rows(), maxR = Math.max(...R.map(r => r.rasio));
+  let favs = R.filter(r => r.fav), note = "";
+  if (!favs.length) { favs = R.slice().sort((a, b) => b.submit - a.submit).slice(0, 3); note = `<p class="sub small" style="margin-bottom:10px">${P.instansi ? esc(P.instansi) + " belum ada di tabel ini (tabel hanya memuat instansi dengan pelamar terbanyak). " : ""}Instansi dengan submit terbanyak:</p>`; }
+  $("pelamarMini").innerHTML = note + `<div class="pm">${favs.map(r => { const [c, l] = statusOf(r.rasio); return `<div class="pmr fav"><div class="nm">${esc(r.instansi)}<small>${nf(r.submit)} submit · ${nf(r.kebutuhan)} kebutuhan · rasio ${r.rasio.toFixed(1).replace(".", ",")} : 1</small></div><span class="st ${c}">${l}</span><div class="bar"><i style="width:${Math.min(r.rasio / Math.max(maxR, 1) * 100, 100)}%;background:${c === "sk" ? "var(--red)" : c === "k" ? "var(--orange)" : c === "s" ? "var(--yellow)" : "var(--green)"}"></i></div></div>`; }).join("")}</div><p class="sub small" style="margin-top:12px">${pelamar.data.snapshot ? "Data tersimpan · " : ""}per ${esc(pelamar.data.asOf || "–")}</p>`;
 }
 function renderPelamar() {
   const D = pelamar.data, R = rows(), { k, dir } = pelamar.sort;
@@ -205,7 +208,7 @@ function renderPelamar() {
 $("pRefresh").onclick = () => loadPelamar(true);
 
 /* ---------- belajar harian ---------- */
-let selDay = focusDay(), qFilter = "Semua";
+let qFilter = "Semua"; selDay = selDay || focusDay();
 function refsFor(p) {
   const qz = quizFor(p.d), groups = new Set(qz.questions.map(q => q.group));
   if (/tryout/i.test(p.f)) groups.add("umum");
@@ -311,17 +314,17 @@ function renderPlan() {
 /* ---------- tryout list ---------- */
 function renderTryList() {
   const T = S.tryouts.map((t, i) => ({ ...t, i })).sort((a, b) => b.date.localeCompare(a.date));
-  const c = (v, k) => `<span class="${v >= PASS[k] ? "ok" : "no"}">${v}</span>`;
-  $("tryList").innerHTML = T.length ? `<div class="tl h"><span>Tanggal</span><span>TWK</span><span>TIU</span><span>TKP</span><span>Total</span><span></span></div>` + T.map(t => `<div class="tl"><span>${fmt(t.date)}</span>${c(t.twk, "twk")}${c(t.tiu, "tiu")}${c(t.tkp, "tkp")}<b style="font-weight:500">${total(t)}</b><button class="mini" data-i="${t.i}">Ubah</button></div>`).join("") : `<p class="sub">Belum ada tryout tercatat.</p>`;
+  const c = (v, k) => `<span class="${FM.pass[k] == null ? "" : v >= FM.pass[k] ? "ok" : "no"}">${v}</span>`;
+  $("tryList").innerHTML = T.length ? `<div class="tl h"><span>Tanggal</span><span>TWK</span><span>TIU</span><span>TKP</span><span>Total</span><span></span></div>` + T.map(t => `<div class="tl"><span>${fmt(t.date)}</span>${c(t.twk, "twk")}${c(t.tiu, "tiu")}${c(t.tkp, "tkp")}<b style="font-weight:500" class="${FM.total ? (total(t) >= FM.total ? "ok" : "no") : ""}">${total(t)}</b><button class="mini" data-i="${t.i}">Ubah</button></div>`).join("") : `<p class="sub">Belum ada tryout tercatat.</p>`;
   $("tryList").querySelectorAll("[data-i]").forEach(b => b.onclick = () => openModal(null, +b.dataset.i));
 }
 
 /* ---------- referensi ---------- */
 function renderRefs() {
-  const titles = { umum: "Tryout & simulasi", TWK: "TWK", TIU: "TIU", TKP: "TKP", SKB: "SKB Pranata Komputer" };
-  $("refGrid").innerHTML = Object.keys(REFS).map(k => `<div class="card" style="grid-column:span ${k === "umum" ? 12 : 6}"><div class="chead"><h2><span class="dots"></span>${titles[k]}</h2></div><div class="refs">${REFS[k].map(([t, u, d]) => `<a class="ref" href="${esc(u)}" target="_blank" rel="noopener"><span class="ri"><svg viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9"/></svg></span><span><b>${esc(t)}</b><span>${esc(d)}</span><span class="host">${esc(new URL(u).hostname)}</span></span></a>`).join("")}</div></div>`).join("")
-    + `<div class="card" style="grid-column:span 12"><div class="chead"><h2><span class="dots"></span>Backup progres</h2></div><p class="sub">Progres tersimpan di browser ini saja. Simpan backup sebelum ganti HP/laptop, lalu pulihkan di perangkat baru.</p><div class="row2" style="max-width:420px"><button class="btn" onclick="document.getElementById('btnExport').click()">Simpan backup</button><button class="btn" onclick="document.getElementById('btnImport').click()">Pulihkan backup</button></div></div>`
-    + `<div class="card" style="grid-column:span 12"><div class="chead"><h2><span class="dots"></span>Cara pakai latihan soal</h2></div><p class="sub">Setiap tanggal punya 10 soal sesuai topik jadwal (5 soal di hari tryout dan weekend). Soal hitungan dibuat otomatis dengan angka berbeda tiap hari, soal TWK, verbal, logika, dan TKP diambil dari bank soal. Tingkat kesulitan: fase 1 lebih banyak mudah, fase 3–4 lebih banyak sulit. Di hari "buku kesalahan" dan weekend, soal yang pernah kamu jawab salah muncul lagi. Soal ini untuk latihan dan bukan soal resmi, jadi tetap kerjakan tryout lengkap di situs tryout.</p></div>`;
+  const titles = { umum: "Tryout & simulasi", TWK: "TWK", TIU: "TIU", TKP: "TKP", SKB: "SKB " + (P.jabatan || "") }, R = Object.assign({}, REFS, { SKB: skbRefs() });
+  $("refGrid").innerHTML = Object.keys(R).map(k => `<div class="card" style="grid-column:span ${k === "umum" ? 12 : 6}"><div class="chead"><h2><span class="dots"></span>${esc(titles[k])}</h2></div><div class="refs">${R[k].map(([t, u, d]) => `<a class="ref" href="${esc(u)}" target="_blank" rel="noopener"><span class="ri"><svg viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9"/></svg></span><span><b>${esc(t)}</b><span>${esc(d)}</span><span class="host">${esc(new URL(u).hostname)}</span></span></a>`).join("")}</div></div>`).join("")
+    + `<div class="card" style="grid-column:span 12"><div class="chead"><h2><span class="dots"></span>Backup progres</h2></div><p class="sub">Progres tersimpan di browser ini, dan ikut tersinkron kalau kamu masuk dengan Google. Backup file berguna kalau tidak memakai akun.</p><div class="row2" style="max-width:420px"><button class="btn" onclick="document.getElementById('btnExport').click()">Simpan backup</button><button class="btn" onclick="document.getElementById('btnImport').click()">Pulihkan backup</button></div></div>`
+    + `<div class="card" style="grid-column:span 12"><div class="chead"><h2><span class="dots"></span>Cara pakai latihan soal</h2></div><p class="sub">Setiap tanggal punya 12 soal sesuai topik jadwal (6 soal di hari tryout dan hari opsional). Porsi terbanyak untuk bagian terlemahmu (sekarang: <b class="w">${WEAK}</b>). Soal hitungan dibuat otomatis dengan angka berbeda tiap hari, soal TWK, verbal, logika, dan TKP diambil dari bank soal. Tingkat kesulitan: fase 1 lebih banyak mudah, fase 3–4 lebih banyak sulit. Di hari "buku kesalahan" dan weekend, soal yang pernah kamu jawab salah muncul lagi. Soal ini untuk latihan dan bukan soal resmi, jadi tetap kerjakan tryout lengkap di situs tryout.</p></div>`;
 }
 
 /* ---------- modal tryout ---------- */
@@ -355,6 +358,203 @@ $("fileImport").onchange = e => {
   r.readAsText(f); e.target.value = "";
 };
 
+function skbRefs() {
+  const j = P.jabatan || "", slug = j.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  if (/pranata komputer ahli pertama/i.test(j)) return REFS.SKB;
+  return [["Formasi " + (j || "jabatanmu") + " di rekrutmencpns.id", "https://rekrutmencpns.id/formasi/jabatan/" + slug, "Daftar formasi dan instansi yang membuka jabatan ini."], ["Materi SKB per jabatan", "https://rekrutmencpns.id/materi", "Cari jabatanmu di bagian materi SKB."], ["Kisi-kisi SKB " + j, "https://www.google.com/search?q=" + encodeURIComponent("kisi-kisi SKB " + j + " " + (P.instansi || "") + " 2026"), "Cari pengumuman kisi-kisi resmi dari instansimu."]];
+}
+
+/* ---------- form profil (dipakai onboarding & pengaturan) ---------- */
+const HARI_TRY = [[1, "Sen"], [2, "Sel"], [3, "Rab"], [4, "Kam"], [5, "Jum"], [6, "Sab"], [0, "Min"]];
+const lists = { instansi: null, jabatan: {} };
+function instansiItems() {
+  const set = new Set([...(lists.instansi || []), ...INSTANSI_LIST, ...PELAMAR_SNAPSHOT.rows.map(r => r.instansi), ...(pelamar.data.rows || []).map(r => r.instansi)]);
+  return [...set].sort((a, b) => a.localeCompare(b, "id")).map(n => ({ v: n }));
+}
+function jabatanItems(ins) {
+  const key = Object.keys(JABATAN_TOP).find(k => norm(k) === norm(ins)) || ins;
+  const top = lists.jabatan[ins] || (JABATAN_TOP[key] || []).map(([nama, jumlah]) => ({ nama, jumlah }));
+  const seen = new Set(), out = [];
+  top.forEach(j => { if (!seen.has(j.nama)) { seen.add(j.nama); out.push({ v: j.nama, n: j.jumlah, g: "Dibuka di " + (ins || "instansi ini") }); } });
+  JABATAN_UMUM.forEach(n => { if (!seen.has(n)) { seen.add(n); out.push({ v: n, g: "Jabatan umum" }); } });
+  return out;
+}
+async function fetchLists(ins) {
+  try {
+    if (ins == null) { if (lists.instansi) return; const r = await fetch("/api/formasi"); const j = await r.json(); if (j.instansi && j.instansi.length > 20) lists.instansi = j.instansi; }
+    else if (ins && !lists.jabatan[ins]) { const r = await fetch("/api/formasi?instansi=" + encodeURIComponent(ins)); const j = await r.json(); if (j.jabatan && j.jabatan.length) lists.jabatan[ins] = j.jabatan; }
+  } catch (e) {}
+}
+/* Dropdown yang bisa dicari + boleh ketik sendiri. */
+function combo(el, getItems, onPick) {
+  const inp = el.querySelector("input"), list = el.querySelector(".clist"); let hi = -1, shown = [];
+  function draw() {
+    const q = norm(inp.value), toks = q.split(" ").filter(Boolean), all = getItems();
+    shown = all.filter(it => { const n = norm(it.v); return toks.every(t => n.includes(t)); }).slice(0, 60);
+    let h = "", g = null;
+    shown.forEach((it, i) => { if (it.g && it.g !== g) { g = it.g; h += `<div class="grp">${esc(g)}</div>`; } h += `<button type="button" data-i="${i}" class="${i === hi ? "hi" : ""}"><span>${esc(it.v)}</span>${it.n ? `<small>${nf(it.n)} formasi</small>` : ""}</button>`; });
+    const typed = inp.value.trim();
+    if (typed && !all.some(it => norm(it.v) === norm(typed))) h += `<button type="button" data-free="1" class="free"><span>Pakai yang kuketik: “${esc(typed)}”</span></button>`;
+    if (!h) h = `<div class="grp">Ketik nama untuk mencari</div>`;
+    list.innerHTML = h; list.classList.add("open");
+    list.querySelectorAll("button").forEach(b => b.onmousedown = e => { e.preventDefault(); pick(b.dataset.free ? typed : shown[+b.dataset.i].v); });
+  }
+  function pick(v) { inp.value = v; list.classList.remove("open"); hi = -1; onPick && onPick(v); }
+  inp.onfocus = () => { hi = -1; draw(); inp.select(); };
+  inp.oninput = () => { hi = -1; draw(); };
+  inp.onblur = () => setTimeout(() => list.classList.remove("open"), 120);
+  inp.onkeydown = e => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); hi = Math.max(0, Math.min(shown.length - 1, hi + (e.key === "ArrowDown" ? 1 : -1))); draw(); const b = list.querySelector(".hi"); b && b.scrollIntoView({ block: "nearest" }); }
+    else if (e.key === "Enter") { e.preventDefault(); if (hi >= 0 && shown[hi]) pick(shown[hi].v); else if (inp.value.trim()) pick(inp.value.trim()); }
+    else if (e.key === "Escape") list.classList.remove("open");
+  };
+  el.refresh = () => { if (document.activeElement === inp) draw(); };
+}
+function seg(name, opts, val) { return `<div class="seg" data-name="${name}" data-val="${esc(val)}">${opts.map(([v, l]) => `<button type="button" data-v="${esc(v)}" class="${String(v) === String(val) ? "on" : ""}">${l}</button>`).join("")}</div>`; }
+function formHTML(p) {
+  const ft = p.firstTryout || {};
+  return `<div class="pf-step" data-step="0"><h3>Kamu &amp; formasi incaran</h3>
+    <div class="field"><label>Nama panggilan</label><input name="nama" maxlength="30" value="${esc(p.nama || "")}" placeholder="misal: Fikry"></div>
+    <div class="field"><label>Instansi incaran</label><div class="combo" id="cbIns"><input name="instansi" value="${esc(p.instansi || "")}" placeholder="Cari instansi, misal: pertanian"><div class="clist"></div></div></div>
+    <div class="field"><label>Jabatan incaran</label><div class="combo" id="cbJab"><input name="jabatan" value="${esc(p.jabatan || "")}" placeholder="Cari jabatan, misal: pranata komputer"><div class="clist"></div></div><span class="hint">Daftar memuat jabatan terbanyak di instansi itu + jabatan umum. Tidak ada? Ketik sendiri.</span></div>
+    <div class="pf-row">
+      <div class="field"><label>Unit / lokasi penempatan <span class="optl">opsional</span></label><input name="lokasi" maxlength="60" value="${esc(p.lokasi || "")}" placeholder="misal: Pusdatin, Jakarta"></div>
+      <div class="field"><label>Jenis formasi</label><select name="formasi">${Object.entries(SKDPlan.FORMASI).map(([k, f]) => `<option value="${k}" ${p.formasi === k ? "selected" : ""}>${f.label}</option>`).join("")}</select></div>
+    </div>
+    <label class="chk"><input type="checkbox" name="sudahSubmit" ${p.sudahSubmit ? "checked" : ""}><span>Saya sudah submit lamaran di SSCASN<br><span class="small" style="color:var(--dim)">Kalau belum, jadwal minggu pertama ikut memuat persiapan dokumen &amp; submit.</span></span></label>
+  </div>
+  <div class="pf-step" data-step="1"><h3>Jadwal belajar</h3>
+    <div class="pf-row">
+      <div class="field"><label>Mulai belajar</label><input type="date" name="startDate" value="${p.startDate}"></div>
+      <div class="field"><label>Tanggal SKD</label><input type="date" name="skdDate" value="${p.skdDate}"></div>
+    </div>
+    <span class="hint" style="display:block;font-size:12px;color:var(--dim);margin-top:6px">SKD berlangsung 2–21 Feb 2027. Kalau kartu ujian sudah keluar, isi tanggal pastinya.</span>
+    <div class="field"><label>Waktu belajar per hari kerja</label>${seg("minutes", [[60, "1 jam"], [90, "1,5 jam"], [120, "2 jam"], [150, "2,5 jam"], [180, "3 jam"]], p.minutes)}</div>
+    <div class="field"><label>Weekend</label>${seg("weekend", [["libur", "Libur"], ["opsional", "Opsional (ganti bolos)"], ["aktif", "Tetap belajar"]], p.weekend)}</div>
+    <div class="field"><label>Hari tryout mingguan</label>${seg("tryoutDay", HARI_TRY, p.tryoutDay)}</div>
+  </div>
+  <div class="pf-step" data-step="2"><h3>Titik awal &amp; target</h3>
+    <div class="field"><label>Skor tryout pertama <span class="optl">opsional</span></label>
+      <div class="pf-row" style="grid-template-columns:repeat(3,1fr)"><input type="number" name="ftTwk" min="0" max="150" placeholder="TWK" value="${ft.twk ?? ""}" inputmode="numeric"><input type="number" name="ftTiu" min="0" max="175" placeholder="TIU" value="${ft.tiu ?? ""}" inputmode="numeric"><input type="number" name="ftTkp" min="0" max="225" placeholder="TKP" value="${ft.tkp ?? ""}" inputmode="numeric"></div>
+      <span class="hint">${S.tryouts.length ? `Kamu sudah mencatat ${S.tryouts.length} skor tryout, jadi ini boleh dikosongkan.` : "Belum pernah tryout? Kosongkan saja, hari pertama jadwalmu jadi tryout diagnosis."}</span></div>
+    <div class="field"><label>Bagian yang paling ingin dikejar</label>${seg("weak", [["auto", "Otomatis"], ["TIU", "TIU (hitungan & logika)"], ["TWK", "TWK"], ["TKP", "TKP"]], p.weak)}<span class="hint">Otomatis = dari skor tryout di atas (bagian paling jauh dari ambang batas). Kalau kosong, dianggap TIU.</span></div>
+    <div class="field"><label>Target skor total</label><input type="number" name="target" min="200" max="550" value="${p.target}" inputmode="numeric"><span class="hint">Aman untuk kebanyakan formasi: 350+. Formasi ketat (banyak pelamar) sebaiknya 380+.</span></div>
+  </div>`;
+}
+function mountForm(form, p) {
+  form.innerHTML = formHTML(p);
+  form.querySelectorAll(".seg").forEach(sg => sg.querySelectorAll("button").forEach(b => b.onclick = () => { sg.dataset.val = b.dataset.v; sg.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); form.dispatchEvent(new Event("input")); }));
+  const ins = form.querySelector("#cbIns"), jab = form.querySelector("#cbJab"), insInp = ins.querySelector("input");
+  combo(ins, instansiItems, v => { fetchLists(v).then(() => jab.refresh()); form.querySelector("[name=jabatan]").focus(); });
+  combo(jab, () => jabatanItems(insInp.value.trim()));
+  fetchLists(null).then(() => ins.refresh());
+  if (p.instansi) fetchLists(p.instansi);
+}
+function readForm(form) {
+  const f = n => form.querySelector(`[name=${n}]`), sv = n => form.querySelector(`.seg[data-name=${n}]`).dataset.val, num = n => f(n).value === "" ? null : Math.max(0, +f(n).value);
+  const ft = { twk: num("ftTwk"), tiu: num("ftTiu"), tkp: num("ftTkp") };
+  return {
+    nama: f("nama").value.trim(), instansi: f("instansi").value.trim(), jabatan: f("jabatan").value.trim(), lokasi: f("lokasi").value.trim(),
+    formasi: f("formasi").value, sudahSubmit: f("sudahSubmit").checked,
+    startDate: f("startDate").value, skdDate: f("skdDate").value, minutes: +sv("minutes"), weekend: sv("weekend"), tryoutDay: +sv("tryoutDay"),
+    firstTryout: ft.twk != null || ft.tiu != null || ft.tkp != null ? { twk: Math.min(ft.twk || 0, 150), tiu: Math.min(ft.tiu || 0, 175), tkp: Math.min(ft.tkp || 0, 225) } : null,
+    weak: sv("weak"), target: Math.min(Math.max(+f("target").value || 350, 100), 550)
+  };
+}
+function checkForm(v, step) {
+  if (step == null || step === 0) { if (!v.instansi) return "Pilih atau ketik instansi incaranmu."; if (!v.jabatan) return "Pilih atau ketik jabatan incaranmu."; }
+  if (step == null || step === 1) { if (!v.startDate || !v.skdDate) return "Isi tanggal mulai dan tanggal SKD."; if (v.skdDate <= v.startDate) return "Tanggal SKD harus setelah tanggal mulai belajar."; const n = Math.round((parse(v.skdDate) - parse(v.startDate)) / 864e5); if (n < 7) return "Jarak mulai belajar ke SKD minimal 7 hari."; if (n > 400) return "Jarak ke SKD terlalu jauh (maks ~1 tahun)."; }
+  return "";
+}
+function applyProfile(v) {
+  const first = !S.profile;
+  S.profile = Object.assign({}, v, { savedAt: Date.now() });
+  if (v.firstTryout && !S.tryouts.length) S.tryouts.push(Object.assign({ date: v.startDate <= TODAY ? v.startDate : TODAY }, v.firstTryout));
+  rebuild(); selDay = focusDay(); save(); renderAll();
+  toast(first ? `Jadwal ${PLAN.length} hari siap. Semangat${v.nama ? ", " + v.nama : ""}!` : "Pengaturan disimpan, jadwal dibuat ulang");
+}
+function summaryHTML(v) {
+  const r = SKDPlan.build(v, TODAY), n = r.plan.length, c = t => r.plan.filter(p => p.t === t).length;
+  return `Jadwalmu: <b>${n} hari</b> (${fmt(r.plan[0].d)} – ${fmt(r.plan[n - 1].d)}), <b>${c("Belajar")}</b> sesi belajar, <b>${c("Tryout")}</b> tryout, <b>${c("Opsional")}</b> hari opsional. Fokus terbesar: <b>${r.weak}</b>. Ambang batas: ${r.formasi.total ? `TIU ≥ ${r.formasi.pass.tiu}, total ≥ ${r.formasi.total}` : "TWK ≥ 65, TIU ≥ 80, TKP ≥ 166"}.`;
+}
+
+/* Onboarding: muncul sekali kalau profil belum ada. */
+let obStep = 0;
+const OB = $("ob"), obForm = $("obForm");
+function openOnboarding() { mountForm(obForm, P); obStep = 0; showStep(); OB.classList.add("open"); }
+function closeOnboarding() { OB.classList.remove("open"); }
+function showStep() {
+  obForm.querySelectorAll(".pf-step").forEach(x => x.classList.toggle("on", +x.dataset.step === obStep));
+  $("obSteps").querySelectorAll("i").forEach((x, i) => x.classList.toggle("on", i <= obStep));
+  $("obBack").style.visibility = obStep ? "visible" : "hidden";
+  $("obNext").textContent = obStep === 2 ? "Buat jadwalku" : "Lanjut";
+  $("obErr").textContent = "";
+  OB.querySelector(".mbox").scrollTop = 0;
+}
+$("obBack").onclick = () => { if (obStep) { obStep--; showStep(); } };
+$("obNext").onclick = () => {
+  const v = readForm(obForm), err = checkForm(v, obStep);
+  if (err) { $("obErr").textContent = err; return; }
+  if (obStep < 2) { obStep++; showStep(); return; }
+  closeOnboarding(); applyProfile(v);
+};
+$("obLogin").onclick = () => $("btnSync").click();
+
+/* Halaman Pengaturan */
+function renderSettings() {
+  const form = $("setForm");
+  if (!form.dataset.mounted || form.dataset.for !== String(S.profile && S.profile.savedAt)) {
+    mountForm(form, P); form.dataset.mounted = 1; form.dataset.for = String(S.profile && S.profile.savedAt);
+    form.oninput = () => { const v = readForm(form), e = checkForm(v); $("setErr").textContent = e; $("setSum").innerHTML = e ? "" : summaryHTML(v); };
+  }
+  form.oninput();
+}
+$("setSave").onclick = () => {
+  const v = readForm($("setForm")), err = checkForm(v);
+  if (err) { $("setErr").textContent = err; return; }
+  const old = S.profile || {}, changed = ["startDate", "skdDate", "minutes", "weekend", "tryoutDay", "weak"].some(k => String(old[k]) !== String(v[k]));
+  if (changed && S.profile && !confirm("Jadwal dan soal latihan akan dibuat ulang. Tanda selesai, skor tryout, dan kegiatan tambahan tetap tersimpan. Lanjut?")) return;
+  applyProfile(v); $("setForm").dataset.for = String(S.profile.savedAt);
+};
+
+/* ---------- profil, jadwal otomatis ---------- */
+function dataStart() {
+  const ds = [...Object.keys(S.done), ...Object.keys(S.extra), ...S.tryouts.map(t => t.date), ...Object.keys(S.ans).map(k => (k.match(/\d{4}-\d{2}-\d{2}/) || [])[0]).filter(Boolean)].filter(d => d <= TODAY).sort();
+  return ds[0] || TODAY;
+}
+function guessProfile() {
+  const p = SKDPlan.defaults(TODAY); p.startDate = dataStart();
+  return p;
+}
+function rebuild() {
+  const prof = S.profile ? Object.assign({}, S.profile) : guessProfile();
+  if (!prof.firstTryout && S.tryouts.length) { const t0 = [...S.tryouts].sort((a, b) => a.date.localeCompare(b.date))[0]; if (!prof.weak || prof.weak === "auto") prof.weak = SKDPlan.weakest({ weak: "auto", firstTryout: t0 }); }
+  const r = SKDPlan.build(prof, TODAY);
+  PLAN = r.plan; P = Object.assign({}, r.profile, { weak: (S.profile && S.profile.weak) || "auto" }); WEAK = r.weak; FM = r.formasi;
+  byDate = Object.fromEntries(PLAN.map(p => [p.d, p])); IDX = Object.fromEntries(PLAN.map((p, i) => [p.d, i]));
+  SKD = parse(P.skdDate); TARGET = +P.target || 350; quizCache = {};
+  SKDQuiz.setPlan(PLAN, WEAK);
+  if (typeof selDay !== "undefined" && !byDate[selDay]) selDay = focusDay();
+  MILES = [
+    !P.sudahSubmit && TODAY <= "2026-12-21" && { d: "2026-12-16", t: "Submit SSCASN", s: "Batas aman · tutup 21 Des", c: "var(--orange)" },
+    { d: "2027-01-05", t: "Hasil administrasi", s: "5–8 Jan 2027", c: "var(--purple)" },
+    { d: P.skdDate, t: "SKD kamu", s: fmtL(P.skdDate), c: "var(--yellow)" },
+    { d: "2027-03-01", t: "Hasil SKD", s: "1–7 Mar 2027", c: "var(--green)" },
+    { d: "2027-03-30", t: "SKB CAT", s: "30 Mar–6 Apr 2027", c: "var(--purple)" }
+  ].filter(Boolean).sort((a, b) => a.d.localeCompare(b.d));
+  const weeks = Math.ceil(PLAN.length / 7), wd = { 60: "1 jam", 90: "1,5 jam", 120: "2 jam", 150: "2,5 jam", 180: "3 jam" }[P.minutes] || P.minutes + " menit";
+  VIEWS.jadwal[1] = `Rencana ${weeks} minggu sampai SKD`;
+  VIEWS.ringkasan[1] = P.nama ? `Halo ${P.nama}, ini progres belajar SKD-mu` : "Progres belajar SKD kamu sekilas";
+  $("sideJab").textContent = P.jabatan || "Belum diisi"; $("sideIns").textContent = [P.instansi, P.lokasi].filter(Boolean).join(" · ") || "Atur di Pengaturan";
+  $("heroSkd").textContent = "SKD-mu " + fmtL(P.skdDate);
+  $("heatPill").textContent = weeks + " minggu";
+  $("planSub").textContent = `Maksimal ${wd} per hari kerja. Weekend ${{ libur: "libur", opsional: "opsional", aktif: "tetap belajar (lebih ringan)" }[P.weekend]}. Fokus terbesar: ${WEAK}.`;
+  document.querySelectorAll(".tgtLbl").forEach(e => e.textContent = "Target " + TARGET);
+  $("footPass").textContent = passText();
+  ["twk", "tiu", "tkp"].forEach(k => $("l" + k[0].toUpperCase() + k.slice(1)).textContent = `maks ${MAXS[k]}` + (FM.pass[k] != null ? ` · lolos ≥${FM.pass[k]}` : ""));
+  if (view && VIEWS[view]) { $("viewSub").textContent = VIEWS[view][1]; }
+}
+
 function renderAll() {
   if (view === "ringkasan") { renderTop(); renderToday(); renderChart("chartMini", "insightMini", 250); renderHeat(); renderPelamarMini(); renderTime(); renderMood(); renderMile(); }
   else if (view === "harian") renderHarian();
@@ -362,8 +562,10 @@ function renderAll() {
   else if (view === "tryout") { renderChart("chartFull", "insightFull", 320); renderTryList(); }
   else if (view === "pelamar") renderPelamar();
   else if (view === "referensi") renderRefs();
+  else if (view === "pengaturan") renderSettings();
 }
 let rsz; window.addEventListener("resize", () => { clearTimeout(rsz); rsz = setTimeout(() => { if (view === "ringkasan") renderChart("chartMini", "insightMini", 250); else if (view === "tryout") renderChart("chartFull", "insightFull", 320); }, 150); });
 route();
 if (!pelamar.loaded) loadPelamar();
+if (!S.profile) openOnboarding();
 })();

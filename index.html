@@ -18,12 +18,13 @@
     <a href="#tryout" data-v="tryout"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Skor Tryout</span></a>
     <a href="#pelamar" data-v="pelamar"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M17 11a3 3 0 1 0 0-6M22 21a6 6 0 0 0-4-5.6"/></svg><span>Pelamar CPNS</span></a>
     <a href="#referensi" data-v="referensi"><svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg><span>Referensi</span></a>
+    <a href="#pengaturan" data-v="pengaturan"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Pengaturan</span></a>
   </nav>
   <div class="side-foot">
     <div class="sidecard">
       <small>Formasi incaran</small>
-      <b>Pranata Komputer Ahli Pertama</b>
-      <span>Kementan · Pusdatin</span>
+      <b id="sideJab">–</b>
+      <span id="sideIns">–</span>
     </div>
     <button class="sbtn" id="btnExport"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg><span>Simpan backup</span></button>
     <button class="sbtn" id="btnImport"><svg viewBox="0 0 24 24"><path d="M12 21V9M7 14l5-5 5 5M4 3h16"/></svg><span>Pulihkan backup</span></button>
@@ -42,7 +43,7 @@
     <div class="grid">
       <div class="card c-hero">
         <svg class="blob" viewBox="0 0 200 200"><path fill="#fff" d="M120 18c18 10 22 34 12 52 22-6 46 4 52 26 7 25-12 48-36 50 10 18 6 42-12 52-22 12-48 0-55-22-14 16-40 20-57 6C6 168 6 142 22 128 4 120-6 98 6 78c12-22 40-26 58-12-4-22 10-44 32-50 8-2 17-2 24 2z"/></svg>
-        <div><h2>Hitung mundur ke SKD</h2><p class="lbl" style="margin-top:8px">SKD paling cepat 2 Februari 2027</p></div>
+        <div><h2>Hitung mundur ke SKD</h2><p class="lbl" style="margin-top:8px" id="heroSkd">–</p></div>
         <div style="position:relative"><div class="big" id="countdown">0</div><div class="lbl" id="countdownLbl">hari lagi</div></div>
         <a class="arrow" href="#harian"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M7 17 17 7M8 7h9v9"/></svg></a>
       </div>
@@ -69,7 +70,7 @@
       </div>
 
       <div class="card c-heat">
-        <div class="chead"><h2><span class="dots"></span>Riwayat Belajar</h2><span class="pill">8 minggu</span></div>
+        <div class="chead"><h2><span class="dots"></span>Riwayat Belajar</h2><span class="pill" id="heatPill">–</span></div>
         <div id="heat"></div>
       </div>
       <div class="card c-pelamar-mini">
@@ -115,7 +116,7 @@
           <button class="btn primary" type="submit">Tambah</button>
         </form>
         <div class="rowflex sub" style="margin-top:18px"><span>Waktu belajar utama</span><b class="w" id="minLbl">0 mnt</b></div>
-        <input type="range" class="range" id="minRange" min="0" max="120" step="5">
+        <input type="range" class="range" id="minRange" min="0" max="180" step="5">
       </div>
       <div class="card c-dref">
         <div class="chead"><h2><span class="dots"></span>Referensi hari ini</h2></div>
@@ -141,7 +142,7 @@
       <div class="card c-full">
         <div class="chead" style="flex-wrap:wrap"><h2><span class="dots"></span>Jadwal Lengkap</h2>
           <div class="filters" id="filters"><button data-f="all" class="on">Semua</button><button data-f="todo">Belum selesai</button><button data-f="Tryout">Tryout</button></div></div>
-        <p class="sub">Maksimal 2 jam per hari kerja. Weekend opsional. Klik tanggal untuk membuka detail, menambah kegiatan, atau mengerjakan soal.</p>
+        <p class="sub"><span id="planSub"></span> Klik tanggal untuk membuka detail, menambah kegiatan, atau mengerjakan soal.</p>
         <div id="plan"></div>
       </div>
     </div>
@@ -151,9 +152,9 @@
   <section class="view" id="v-tryout">
     <div class="grid">
       <div class="card c-full">
-        <div class="chead"><h2><span class="dots"></span>Skor Tryout</h2><span class="pill">Target 337</span></div>
+        <div class="chead"><h2><span class="dots"></span>Skor Tryout</h2><span class="pill tgtLbl">Target 337</span></div>
         <div id="chartFull"></div>
-        <div class="legend"><span><i style="background:var(--purple2)"></i>TWK</span><span><i style="background:var(--purple)"></i>TIU</span><span><i style="background:var(--orange)"></i>TKP</span><span><i class="dash"></i>Target 337</span></div>
+        <div class="legend"><span><i style="background:var(--purple2)"></i>TWK</span><span><i style="background:var(--purple)"></i>TIU</span><span><i style="background:var(--orange)"></i>TKP</span><span><i class="dash"></i><span class="tgtLbl">Target 337</span></span></div>
         <div class="insight"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg><p id="insightFull">–</p></div>
       </div>
       <div class="card c-full">
@@ -178,12 +179,30 @@
     </div>
   </section>
 
+  <!-- PENGATURAN -->
+  <section class="view" id="v-pengaturan">
+    <div class="grid">
+      <div class="card c-set">
+        <div class="chead"><h2><span class="dots"></span>Profil &amp; jadwal</h2></div>
+        <form id="setForm" class="pf-all" autocomplete="off"></form>
+        <div class="pf-err" id="setErr"></div>
+        <div class="mfoot" style="justify-content:flex-start"><button class="btn primary" id="setSave" type="button">Simpan &amp; buat ulang jadwal</button></div>
+      </div>
+      <div class="card c-setinfo">
+        <div class="chead"><h2><span class="dots"></span>Yang berubah kalau disimpan</h2></div>
+        <p class="sub">Jadwal dibuat ulang dari tanggal mulai sampai H-1 SKD, mengikuti waktu belajar, hari tryout, weekend, dan bagian terlemahmu. Soal latihan harian ikut disesuaikan.</p>
+        <p class="sub" style="margin-top:12px">Yang <b class="w">tetap aman</b>: tanda selesai per tanggal, skor tryout, kegiatan tambahan, dan catatan energi. Jawaban latihan di hari yang soalnya berubah akan kosong lagi.</p>
+        <div class="pf-sum" id="setSum"></div>
+      </div>
+    </div>
+  </section>
+
   <!-- REFERENSI -->
   <section class="view" id="v-referensi">
     <div class="grid" id="refGrid"></div>
   </section>
 
-  <footer>Progres tersimpan otomatis di browser ini. Pakai "Simpan backup" sebelum ganti perangkat.<br>Soal latihan dibuat untuk berlatih, bukan soal resmi SKD. Ambang batas SKD CPNS 2026: TWK 65 · TIU 80 · TKP 166.</footer>
+  <footer>Progres tersimpan di browser ini, dan di akunmu kalau sudah masuk dengan Google.<br>Soal latihan dibuat untuk berlatih, bukan soal resmi SKD. <span id="footPass"></span></footer>
 </main>
 
 <nav class="bottom" id="bottomNav"></nav>
@@ -193,17 +212,28 @@
     <h2>Catat skor tryout</h2>
     <p class="sub">Isi nilai per bagian dari hasil tryout-mu.</p>
     <div class="field"><label>Tanggal</label><input type="date" id="tDate"></div>
-    <div class="field"><label><span>TWK</span><span>maks 150 · lolos ≥65</span></label><input type="number" id="tTwk" min="0" max="150" inputmode="numeric"></div>
-    <div class="field"><label><span>TIU</span><span>maks 175 · lolos ≥80</span></label><input type="number" id="tTiu" min="0" max="175" inputmode="numeric"></div>
-    <div class="field"><label><span>TKP</span><span>maks 225 · lolos ≥166</span></label><input type="number" id="tTkp" min="0" max="225" inputmode="numeric"></div>
+    <div class="field"><label><span>TWK</span><span id="lTwk">maks 150</span></label><input type="number" id="tTwk" min="0" max="150" inputmode="numeric"></div>
+    <div class="field"><label><span>TIU</span><span id="lTiu">maks 175</span></label><input type="number" id="tTiu" min="0" max="175" inputmode="numeric"></div>
+    <div class="field"><label><span>TKP</span><span id="lTkp">maks 225</span></label><input type="number" id="tTkp" min="0" max="225" inputmode="numeric"></div>
     <div class="sum"><span class="sub">Total</span><b id="tSum">0</b></div>
     <div class="mfoot"><button class="btn" id="tDel" style="margin-right:auto;display:none;color:var(--red)">Hapus</button><button class="btn" id="tCancel">Batal</button><button class="btn primary" id="tSave">Simpan</button></div>
+  </div>
+</div>
+<div class="modal ob" id="ob">
+  <div class="mbox">
+    <div class="hello"><div><h2>Halo! Atur dashboard-mu dulu</h2><p class="sub">Sekitar 1 menit. Jadwal belajar dan soal latihan dibuat dari jawabanmu. Bisa diubah kapan saja di menu Pengaturan.</p></div></div>
+    <p class="sub small" style="margin-top:10px">Sudah pernah isi di perangkat lain? <button class="linkbtn" id="obLogin" type="button">Masuk dengan Google</button></p>
+    <div class="steps" id="obSteps"><i class="on"></i><i></i><i></i></div>
+    <form id="obForm" autocomplete="off"></form>
+    <div class="pf-err" id="obErr"></div>
+    <div class="mfoot"><button class="btn" id="obBack" type="button" style="margin-right:auto">‹ Kembali</button><button class="btn primary" id="obNext" type="button">Lanjut</button></div>
   </div>
 </div>
 <div class="toast" id="toast"></div>
 
 <script src="data.js"></script>
 <script src="quiz.js"></script>
+<script src="plan.js"></script>
 <script src="app.js"></script>
 <script type="module" src="sync.js"></script>
 </body>

@@ -34,6 +34,9 @@ function merge(a, b) {
     [...((b.extra || {})[d] || []), ...((a.extra || {})[d] || [])].forEach(e => { const k = e.text; if (s.has(k)) { if (e.done) s.get(k).done = true; } else { const c = { ...e }; s.set(k, c); list.push(c); } });
     out.extra[d] = list;
   });
+  const pa = a.profile, pb = b.profile;
+  out.profile = pa && pb ? ((pa.savedAt || 0) > (pb.savedAt || 0) ? pa : pb) : (pb || pa || undefined);
+  if (!out.profile) delete out.profile;
   return out;
 }
 
