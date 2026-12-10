@@ -83,7 +83,6 @@
       else {
         const sec = cycle[k++ % cycle.length];
         f = nextTopic(sec);
-        if (sec !== "TKP" && k % 2 === 0) f += " · TKP 15 soal";
         t = "Belajar"; m = sec === weak ? full : light;
       }
       if (admin[d] && t !== "Istirahat") { f += " · " + admin[d][0]; n = n || admin[d][1]; }

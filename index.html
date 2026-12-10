@@ -4,6 +4,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>mySKD</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon.png" type="image/png" sizes="64x64">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#0a0a0b">
+<meta name="apple-mobile-web-app-title" content="mySKD">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
@@ -35,7 +40,7 @@
 <main class="main">
   <header class="top">
     <div><h1 id="viewTitle">Ringkasan</h1><p class="sub" id="viewSub"></p></div>
-    <div class="topact"><div class="syncwrap"><span class="syncinfo" id="syncInfo"></span><button class="btn sync" id="btnSync" title="Sinkron progres antar perangkat"><svg class="uico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="10" r="3.2"/><path d="M6.2 18.6a6.5 6.5 0 0 1 11.6 0"/></svg><span id="syncLbl">Masuk dengan Google</span></button></div><button class="btn primary" id="btnTryout">+ Catat skor tryout</button></div>
+    <div class="topact"><div class="syncwrap"><span class="syncinfo" id="syncInfo"></span><button class="btn sync" id="btnSync" title="Sinkron progres antar perangkat"><svg class="uico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="10" r="3.2"/><path d="M6.2 18.6a6.5 6.5 0 0 1 11.6 0"/></svg><span id="syncLbl">Masuk dengan Google</span></button></div><button class="btn primary" id="btnTryout"><svg class="pico" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Catat skor tryout</button></div>
   </header>
 
   <!-- RINGKASAN -->
@@ -100,20 +105,21 @@
   <section class="view" id="v-harian">
     <div class="daynav card">
       <div class="dn-row">
-        <button class="pill" id="dPrev">‹ Kemarin</button>
+        <div class="dn-side"><button class="pill" id="dPrev">‹ Kemarin</button><button class="pill ibtn" id="dTodayL" title="Kembali ke hari ini" aria-label="Kembali ke hari ini"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/><circle cx="12" cy="15.2" r="1.6" fill="currentColor" stroke="none"/></svg></button></div>
         <div class="dn-mid"><b id="dTitle">–</b><span class="sub" id="dSub">–</span></div>
-        <button class="pill" id="dNext">Besok ›</button>
+        <div class="dn-side r"><button class="pill ibtn" id="dTodayR" title="Kembali ke hari ini" aria-label="Kembali ke hari ini"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/><circle cx="12" cy="15.2" r="1.6" fill="currentColor" stroke="none"/></svg></button><button class="pill" id="dNext">Besok ›</button></div>
       </div>
       <div class="dprog" id="dProg"></div>
     </div>
     <div class="grid">
       <div class="card c-dtask">
-        <div class="chead"><h2><span class="dots"></span>Kegiatan</h2><button class="btn primary" id="btnAdd" type="button">+ Tambah</button></div>
+        <div class="chead"><h2><span class="dots"></span>Kegiatan</h2><button class="btn primary" id="btnAdd" type="button"><svg class="pico" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Tambah</button></div>
         <div class="task tbox">
           <div class="tx"><div class="rowflex sub"><span>Waktu belajar utama</span><b class="w" id="minLbl">0 mnt</b></div>
           <input type="range" class="range" id="minRange" min="0" max="180" step="5"></div>
         </div>
         <div class="task main-task" id="dMain"></div>
+        <div id="dMissed"></div>
         <div id="dExtras"></div>
       </div>
       <div class="card c-dref">
@@ -181,19 +187,20 @@
   <!-- PENGATURAN -->
   <section class="view" id="v-pengaturan">
     <div class="grid">
-      <div class="card c-set">
-        <div class="chead"><h2><span class="dots"></span>Profil &amp; jadwal</h2></div>
+      <div class="c-set">
         <form id="setForm" class="pf-all" autocomplete="off"></form>
         <div class="pf-err" id="setErr"></div>
-        <div class="mfoot" style="justify-content:flex-start"><button class="btn primary" id="setSave" type="button">Simpan &amp; buat ulang jadwal</button></div>
       </div>
-      <div class="card c-setinfo">
-        <div class="chead"><h2><span class="dots"></span>Yang berubah kalau disimpan</h2></div>
-        <p class="sub">Jadwal dibuat ulang dari tanggal mulai sampai H-1 SKD, mengikuti waktu belajar, hari tryout, weekend, dan bagian terlemahmu. Soal latihan harian ikut disesuaikan.</p>
-        <p class="sub" style="margin-top:12px">Yang <b class="w">tetap aman</b>: tanda selesai per tanggal, skor tryout, kegiatan tambahan, dan catatan energi. Jawaban latihan di hari yang soalnya berubah akan kosong lagi.</p>
-        <div class="pf-sum" id="setSum"></div>
+      <div class="c-setinfo">
+        <div class="card setprev">
+          <div class="chead"><h2><span class="dots"></span>Pratinjau jadwal</h2><span class="pill" id="setState">Belum ada perubahan</span></div>
+          <div id="setPrev"></div>
+          <button class="btn primary setsave" id="setSave" type="button" disabled>Simpan perubahan</button>
+          <p class="sub small setsafe">Tanda selesai, skor tryout, kegiatan tambahan, dan catatan energi tetap aman.</p>
+        </div>
       </div>
     </div>
+    <div class="setbar"><button class="btn primary setsave" id="setSave2" type="button" disabled>Simpan perubahan</button></div>
   </section>
 
   <!-- REFERENSI -->
@@ -243,6 +250,13 @@
       <div class="pf-err" id="actErr"></div>
       <div class="mfoot"><button class="btn" id="actCancel" type="button">Batal</button><button class="btn primary" type="submit">Simpan</button></div>
     </form>
+  </div>
+</div>
+<div class="modal" id="dlg">
+  <div class="mbox dlg">
+    <h2 id="dlgTitle">–</h2>
+    <p class="sub" id="dlgBody"></p>
+    <div class="mfoot"><button class="btn" id="dlgCancel" type="button">Batal</button><button class="btn primary" id="dlgOk" type="button">OK</button></div>
   </div>
 </div>
 <div class="toast" id="toast"></div>

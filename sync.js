@@ -85,14 +85,15 @@ function stop() { ready = false; if (unsub) unsub(); unsub = null; ref = null; u
 
 btn.onclick = async () => {
   if (user) {
-    if (confirm(`Keluar dari ${user.email}? Data tetap tersimpan di perangkat ini dan di cloud.`)) { await signOut(auth); window.SKD.toast("Sudah keluar"); }
+    const ok = await window.SKD.ask({ title: "Apakah anda ingin keluar?", body: `<b class="w">${String(user.email).replace(/[<>&"]/g, "")}</b><br>Data tetap tersimpan di perangkat ini dan di cloud.`, ok: "Keluar" });
+    if (ok) { await signOut(auth); window.SKD.toast("Kamu sudah keluar"); }
     return;
   }
   const provider = new GoogleAuthProvider();
   try { await signInWithPopup(auth, provider); }
   catch (e) {
     if (e.code === "auth/popup-blocked" || e.code === "auth/operation-not-supported-in-this-environment") return signInWithRedirect(auth, provider);
-    if (e.code === "auth/unauthorized-domain") { status("err", "Domain belum diizinkan"); alert("Domain ini belum didaftarkan di Firebase → Authentication → Settings → Authorized domains."); return; }
+    if (e.code === "auth/unauthorized-domain") { status("err", "Domain belum diizinkan"); window.SKD.ask({ title: "Domain belum diizinkan", body: "Domain ini belum didaftarkan di Firebase → Authentication → Settings → Authorized domains.", ok: "Mengerti", cancel: null }); return; }
     if (e.code !== "auth/popup-closed-by-user" && e.code !== "auth/cancelled-popup-request") { console.error(e); status("err", "Gagal masuk"); }
   }
 };

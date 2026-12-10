@@ -516,6 +516,6 @@
     return { topics: [...new Set(out.map(q => q.topicLabel))], questions: out };
   }
 
-  root.SKDQuiz = { setPlan, forDay, topicsFor, LABEL, BANK, GEN };
+  root.SKDQuiz = { MIX, setPlan, forDay, topicsFor, LABEL, BANK, GEN };
   if (typeof module !== "undefined") module.exports = root.SKDQuiz;
 })(typeof window !== "undefined" ? window : globalThis);

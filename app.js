@@ -24,7 +24,8 @@ function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e
 window.SKD = {
   get: () => S,
   replace(x) { const had = JSON.stringify(S.profile || null); S = Object.assign({ done: {}, min: {}, mood: {}, tryouts: [], extra: {}, ans: {} }, x); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} if (JSON.stringify(S.profile || null) !== had) { rebuild(); if (S.profile) closeOnboarding(); if (view === "pengaturan") renderSettings(); } renderAll(); },
-  toast: m => toast(m)
+  toast: m => toast(m),
+  ask: o => ask(o)
 };
 
 /* ---------- utils ---------- */
@@ -45,6 +46,46 @@ function catsOf(f) { if (/tryout/i.test(f)) return ["Tryout"]; const c = ["TIU",
 const isCorrect = (q, a) => q.points ? q.points[a] === 5 : a === q.answer;
 function quizStats(d) { const qs = quizFor(d).questions; let a = 0, c = 0; qs.forEach(q => { const v = S.ans[q.id]; if (v != null) { a++; if (isCorrect(q, v)) c++; } }); return { n: qs.length, a, c }; }
 function statusOf(r) { return r < 1 ? ["sl", "Sangat longgar"] : r < 3 ? ["l", "Longgar"] : r < 6 ? ["s", "Sedang"] : r < 12 ? ["k", "Ketat"] : ["sk", "Sangat ketat"]; }
+
+/* Soal latihan satu hari (termasuk soal ulang di hari buku kesalahan) + rinciannya. */
+const isReviewDay = p => /Buku kesalahan|ganti sesi|ringan/.test(p.f);
+function dayQs(d) { const p = byDate[d]; if (!p) return []; return (isReviewDay(p) ? reviewQuestions(d) : []).concat(quizFor(d).questions); }
+function dayQStats(d) { const qs = dayQs(d); let a = 0, c = 0; const g = { TIU: 0, TWK: 0, TKP: 0 }; qs.forEach(q => { g[q.group] = (g[q.group] || 0) + 1; const v = S.ans[q.id]; if (v != null) { a++; if (isCorrect(q, v)) c++; } }); return { n: qs.length, a, c, g }; }
+const mixText = s => `${s.n} soal · ${["TIU", "TWK", "TKP"].filter(k => s.g[k]).map(k => s.g[k] + " " + k).join(" · ")}`;
+/* Sesi wajib yang terlewat dalam 7 hari sebelum hari ini (paling baru dulu). */
+function missedSessions() {
+  const lim = iso(new Date(parse(TODAY).getTime() - 7 * 864e5));
+  return PLAN.filter(p => p.d < TODAY && p.d >= lim && wajib(p) && !S.done[p.d]).reverse();
+}
+/* Teks kegiatan utama; hari opsional "ganti sesi" menyebut sesi yang bolos. */
+function focusText(p) {
+  if (p.d === TODAY && p.t === "Opsional" && /ganti sesi/.test(p.f)) {
+    const m = missedSessions();
+    if (m.length) return `Opsional: ganti sesi ${HARI[parse(m[0].d).getDay()]} ${fmt(m[0].d)} (${m[0].f})` + (m.length > 1 ? ` dan ${m.length - 1} sesi lainnya` : "");
+  }
+  return p.f;
+}
+function missedHTML() {
+  const m = missedSessions(); if (!m.length) return "";
+  return `<div class="missed"><div class="mh"><svg viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>${m.length} sesi terlewat</div>${m.slice(0, 3).map(p => `<a class="mr" href="#harian/${p.d}"><span><b>${HARI[parse(p.d).getDay()]}, ${fmt(p.d)}</b> · ${esc(p.f)}</span><em>Kejar ›</em></a>`).join("")}${m.length > 3 ? `<span class="sub small">+${m.length - 3} sesi lainnya</span>` : ""}</div>`;
+}
+
+/* Pop-up konfirmasi buatan sendiri (pengganti confirm/alert bawaan browser). */
+let dlgDone = null;
+function ask({ title, body = "", ok = "Lanjut", cancel = "Batal" }) {
+  $("dlgTitle").textContent = title; $("dlgBody").innerHTML = body; $("dlgOk").textContent = ok;
+  $("dlgCancel").style.display = cancel ? "" : "none"; $("dlgCancel").textContent = cancel || "";
+  $("dlg").classList.add("open"); setTimeout(() => $("dlgOk").focus(), 30);
+  return new Promise(r => { dlgDone = v => { $("dlg").classList.remove("open"); dlgDone = null; r(v); }; });
+}
+$("dlgOk").onclick = () => dlgDone && dlgDone(true);
+$("dlgCancel").onclick = () => dlgDone && dlgDone(false);
+$("dlg").onclick = e => { if (e.target === $("dlg") && dlgDone) dlgDone(false); };
+document.addEventListener("keydown", e => {
+  if (e.key !== "Escape") return;
+  if (dlgDone) return dlgDone(false);
+  ["actModal", "modal"].forEach(id => { const m = $(id); if (m && m.classList.contains("open")) m.classList.remove("open"); });
+});
 
 function toggle(d) { if (S.done[d]) delete S.done[d]; else S.done[d] = true; save(); renderAll(); toast(S.done[d] ? "Mantap, tercatat selesai ✓" : "Tanda selesai dihapus"); }
 
@@ -89,13 +130,14 @@ function renderTop() {
   $("statAcc").innerHTML = a ? `${Math.round(c / a * 100)}<small>% · ${a} soal</small>` : "–";
 }
 function renderToday() {
-  const d = focusDay(), p = byDate[d], s = quizStats(d), ex = S.extra[d] || [];
+  const d = focusDay(), p = byDate[d], s = dayQStats(d), ex = S.extra[d] || [];
   $("todayDate").textContent = (d === TODAY ? "Hari ini · " : "") + `${HARI[parse(d).getDay()]}, ${fmt(d)}`;
   const ck = `<svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>`;
-  let h = `<div class="task tbox"><div class="tx"><span class="tag ${p.t}">${p.t}</span><div class="tf">${esc(p.f)}</div>${p.n ? `<span class="tn">${esc(p.n)}</span>` : ""}</div></div>`;
+  let h = `<div class="task tbox"><div class="tx"><span class="tag ${p.t}">${p.t}</span><div class="tf">${esc(focusText(p))}</div>${p.n ? `<span class="tn">${esc(p.n)}</span>` : ""}</div></div>`;
+  if (d === TODAY) h += missedHTML();
   h += ex.slice(0, 2).map((e, k) => `<div class="task tbox ex ${e.done ? "on" : ""}" data-k="${k}"><span class="cb ${e.done ? "on" : ""}">${ck}</span><div class="tx"><span>${esc(e.text)}</span></div>${e.min ? `<small class="sub small">${e.min} mnt</small>` : ""}</div>`).join("");
   if (ex.length > 2) h += `<a class="tmore" href="#harian/${d}">+${ex.length - 2} kegiatan lainnya ›</a>`;
-  if (s.n) h += `<div class="task tbox qz"><span>Latihan soal hari ini</span><b>${s.c} benar · ${s.a}/${s.n} dijawab</b></div>`;
+  if (s.n) h += `<a class="task tbox qz" href="#harian/${d}"><div class="tx"><span>Latihan soal hari ini</span><small>${mixText(s)}</small></div><b>${s.a}/${s.n} dijawab</b></a>`;
   $("todayList").innerHTML = h;
   $("todayList").querySelectorAll(".ex").forEach(el => el.onclick = () => { const e = S.extra[d][+el.dataset.k]; e.done = !e.done; save(); renderAll(); toast(e.done ? "Kegiatan selesai ✓" : "Tanda selesai dihapus"); });
   const b = $("todayDone"); b.textContent = S.done[d] ? "✓ Selesai" : "Tandai selesai"; b.classList.toggle("is-done", !!S.done[d]);
@@ -250,7 +292,7 @@ function reviewQuestions(d) {
   return out.slice(-10);
 }
 function renderDayProg() {
-  const p = byDate[selDay], ex = S.extra[selDay] || [], qs = quizStats(selDay), el = $("dProg");
+  const p = byDate[selDay], ex = S.extra[selDay] || [], qs = dayQStats(selDay), el = $("dProg");
   const tasks = [];
   if (p.t !== "Istirahat") tasks.push(!!S.done[selDay]);
   ex.forEach(e => tasks.push(!!e.done));
@@ -258,16 +300,21 @@ function renderDayProg() {
   if (!tasks.length) { el.className = "dprog"; el.innerHTML = `<div class="plbl"><span>Hari istirahat, tidak ada target</span></div>`; return; }
   const dn = tasks.filter(Boolean).length, pct = Math.round(dn / tasks.length * 100), full = dn === tasks.length;
   el.className = "dprog" + (full ? " full" : "");
-  el.innerHTML = `<div class="plbl"><span>Progres hari ini</span><b>${full ? "Semua selesai ✓" : `${dn} dari ${tasks.length} selesai · ${pct}%`}</b></div><div class="pbar"><i style="width:${pct}%;background:var(--orange)"></i></div>`;
+  el.innerHTML = `<div class="plbl"><span>${selDay === TODAY ? "Progres hari ini" : "Progres " + fmt(selDay)}</span><b>${full ? "Semua selesai ✓" : `${dn} dari ${tasks.length} selesai · ${pct}%`}</b></div><div class="pbar"><i style="width:${pct}%;background:var(--orange)"></i></div>`;
 }
 function renderHarian() {
   const p = byDate[selDay], i = IDX[selDay];
   $("dTitle").textContent = fmtL(selDay); $("dSub").textContent = `Hari ke-${i + 1} dari ${PLAN.length} · Fase ${p.p}${selDay === TODAY ? " · hari ini" : ""}`;
   $("dPrev").disabled = i === 0; $("dNext").disabled = i === PLAN.length - 1;
   $("dPrev").style.opacity = i === 0 ? .3 : 1; $("dNext").style.opacity = i === PLAN.length - 1 ? .3 : 1;
+  const tIn = !!byDate[TODAY] && selDay !== TODAY;
+  $("dTodayL").style.display = tIn && selDay > TODAY ? "" : "none"; $("dTodayR").style.display = tIn && selDay < TODAY ? "" : "none";
+  const qst = dayQStats(selDay);
   const ck = `<svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>`;
   $("dMain").className = "task main-task" + (S.done[selDay] ? " on" : "");
-  $("dMain").innerHTML = `<button class="cb ${S.done[selDay] ? "on" : ""}" id="mainCb" aria-label="Tandai selesai">${ck}</button><div class="tx"><span class="tag ${p.t}">${p.t}</span><span style="display:block">${esc(p.f)}</span><small>Kegiatan utama · ${S.min[selDay] ?? p.m} menit</small>${p.n ? `<small class="note">${esc(p.n)}</small>` : ""}</div>`;
+  $("dMain").innerHTML = `<button class="cb ${S.done[selDay] ? "on" : ""}" id="mainCb" aria-label="Tandai selesai">${ck}</button><div class="tx"><span class="tag ${p.t}">${p.t}</span><span style="display:block">${esc(focusText(p))}</span><small>Kegiatan utama · ${S.min[selDay] ?? p.m} menit</small>${p.n ? `<small class="note">${esc(p.n)}</small>` : ""}${qst.n ? `<div class="qline"><small>Latihan: ${mixText(qst)}</small><button class="linkbtn" id="goQuiz" type="button">Kerjakan ›</button></div>` : ""}</div>`;
+  if ($("goQuiz")) $("goQuiz").onclick = () => document.querySelector(".c-quiz").scrollIntoView({ behavior: "smooth", block: "start" });
+  $("dMissed").innerHTML = selDay === TODAY ? missedHTML() : "";
   $("mainCb").onclick = () => { if (!S.done[selDay] && p.t === "Tryout") { S.done[selDay] = true; save(); renderAll(); openModal(selDay); } else toggle(selDay); };
   const ex = S.extra[selDay] || [];
   $("dExtras").innerHTML = ex.map((e, k) => `<div class="task tbox ${e.done ? "on" : ""}"><button class="cb ${e.done ? "on" : ""}" data-k="${k}" aria-label="Tandai selesai">${ck}</button><div class="tx"><span class="ename" data-edit="${k}" title="Klik untuk ubah">${esc(e.text)}</span><small><span class="tag Tambahan" style="padding:2px 8px">Tambahan</span>${e.min ? " · " + e.min + " menit" : ""}</small></div><button class="del" data-del="${k}" aria-label="Hapus">×</button></div>`).join("");
@@ -284,10 +331,9 @@ function renderHarian() {
 }
 let qPage = 0, qDay = null;
 const perPage = () => window.innerWidth <= 720 ? 1 : 2;
+function updateQLine() { const q = document.querySelector("#dMain .qline small"); if (q) q.textContent = "Latihan: " + mixText(dayQStats(selDay)); }
 function renderQuiz(p) {
-  const qz = quizFor(p.d);
-  const review = (/Buku kesalahan|ganti sesi|ringan/.test(p.f)) ? reviewQuestions(p.d) : [];
-  const qs = review.concat(qz.questions);
+  const qz = quizFor(p.d), qs = dayQs(p.d), review = qs.filter(q => q.review);
   let a = 0, c = 0; qs.forEach(q => { const v = S.ans[q.id]; if (v != null) { a++; if (isCorrect(q, v)) c++; } });
   const n = qs.length, w = x => n ? x / n * 100 : 0;
   $("qSum").style.display = n ? "" : "none";
@@ -314,11 +360,12 @@ function renderQuiz(p) {
   <div class="qnav"><button class="pill" id="qPrev" ${qPage === 0 ? "disabled" : ""}>‹ Sebelumnya</button><span>Soal ${qPage * pp + 1}${page.length > 1 ? "–" + (qPage * pp + page.length) : ""} dari ${vis.length}</span><button class="pill" id="qNext" ${qPage >= pages - 1 ? "disabled" : ""}>Berikutnya ›</button></div>`
     : `<div class="empty"><div><b>${n ? "Tidak ada soal di filter ini" : "Tidak ada latihan untuk hari ini"}</b><span class="sub">${n ? "Coba filter lain." : "Istirahat juga bagian dari strategi."}</span></div></div>`)
     + (a ? `<button class="btn qreset" id="qReset">Ulangi latihan hari ini</button>` : "");
-  $("quiz").querySelectorAll(".q").forEach(el => el.querySelectorAll(".opt:not([disabled])").forEach(b => b.onclick = () => { S.ans[el.dataset.id] = +b.dataset.k; save(); renderQuiz(p); renderDayProg(); }));
+  $("quiz").querySelectorAll(".q").forEach(el => el.querySelectorAll(".opt:not([disabled])").forEach(b => b.onclick = () => { S.ans[el.dataset.id] = +b.dataset.k; save(); renderQuiz(p); renderDayProg(); updateQLine(); }));
   const go = d => { qPage += d; renderQuiz(p); $("qSum").scrollIntoView({ behavior: "smooth", block: "start" }); };
   if ($("qPrev")) { $("qPrev").onclick = () => go(-1); $("qNext").onclick = () => go(1); }
-  if ($("qReset")) $("qReset").onclick = () => { if (!confirm("Hapus jawaban latihan hari ini?")) return; qs.forEach(q => delete S.ans[q.id]); qPage = 0; save(); renderAll(); };
+  if ($("qReset")) $("qReset").onclick = async () => { if (!await ask({ title: "Ulangi latihan hari ini?", body: "Semua jawaban latihan di tanggal ini akan dihapus supaya bisa dikerjakan dari awal.", ok: "Ulangi" })) return; qs.forEach(q => delete S.ans[q.id]); qPage = 0; save(); renderAll(); toast("Jawaban dihapus, silakan mulai lagi"); };
 }
+$("dTodayL").onclick = $("dTodayR").onclick = () => openDay(TODAY);
 $("dPrev").onclick = () => { const i = IDX[selDay]; if (i > 0) openDay(PLAN[i - 1].d); };
 $("dNext").onclick = () => { const i = IDX[selDay]; if (i < PLAN.length - 1) openDay(PLAN[i + 1].d); };
 
@@ -351,7 +398,7 @@ function renderWeek() {
   let h = "";
   for (let i = 0; i < 7; i++) {
     const d = new Date(mon); d.setDate(mon.getDate() + i); const s = iso(d), p = byDate[s], ex = (S.extra[s] || []).length;
-    h += `<div class="wd ${s === TODAY ? "today" : ""}" data-d="${p ? s : ""}"><div class="n"><b>${d.getDate()}</b><span>${HARI[d.getDay()]}</span></div>${p ? `<span class="tag ${p.t}" style="align-self:flex-start">${p.t}</span><p>${esc(p.f)}</p><span class="chk">${S.done[s] ? "✓ Selesai" : ""}${ex ? ` · +${ex} kegiatan` : ""}</span>` : "<p>–</p>"}</div>`;
+    h += `<div class="wd ${s === TODAY ? "today" : ""}" data-d="${p ? s : ""}"><div class="n"><b>${d.getDate()}</b><span>${HARI[d.getDay()]}</span></div>${p ? `<span class="tag ${p.t}" style="align-self:flex-start">${p.t}</span><p>${esc(focusText(p))}</p><span class="chk">${S.done[s] ? "✓ Selesai" : ""}${ex ? ` · +${ex} kegiatan` : ""}</span>` : "<p>–</p>"}</div>`;
   }
   const sun = new Date(mon); sun.setDate(mon.getDate() + 6);
   $("wkLabel").textContent = `${mon.getDate()} ${BULAN[mon.getMonth()]} – ${sun.getDate()} ${BULAN[sun.getMonth()]}`;
@@ -415,7 +462,7 @@ $("tSave").onclick = () => {
   if (byDate[t.date]) S.done[t.date] = true;
   save(); M.classList.remove("open"); renderAll(); toast(`Skor ${total(t)} tersimpan`);
 };
-$("tDel").onclick = () => { if (editIdx == null || !confirm("Hapus skor tryout ini?")) return; S.tryouts.splice(editIdx, 1); save(); M.classList.remove("open"); renderAll(); toast("Skor dihapus"); };
+$("tDel").onclick = async () => { if (editIdx == null || !await ask({ title: "Hapus skor tryout ini?", body: "Skor yang dihapus tidak bisa dikembalikan.", ok: "Hapus" })) return; S.tryouts.splice(editIdx, 1); save(); M.classList.remove("open"); renderAll(); toast("Skor dihapus"); };
 
 /* ---------- backup ---------- */
 $("btnExport").onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(S, null, 2)], { type: "application/json" })); a.download = `backup-skd-${TODAY}.json`; a.click(); toast("Backup diunduh"); };
@@ -541,10 +588,6 @@ function applyProfile(v) {
   rebuild(); selDay = focusDay(); save(); renderAll();
   toast(first ? `Jadwal ${PLAN.length} hari siap. Semangat${v.nama ? ", " + v.nama : ""}!` : "Pengaturan disimpan, jadwal dibuat ulang");
 }
-function summaryHTML(v) {
-  const r = SKDPlan.build(v, TODAY), n = r.plan.length, c = t => r.plan.filter(p => p.t === t).length;
-  return `Jadwalmu: <b>${n} hari</b> (${fmt(r.plan[0].d)} – ${fmt(r.plan[n - 1].d)}), <b>${c("Belajar")}</b> sesi belajar, <b>${c("Tryout")}</b> tryout, <b>${c("Opsional")}</b> hari opsional. Fokus terbesar: <b>${r.weak}</b>. Ambang batas: ${r.formasi.total ? `TIU ≥ ${r.formasi.pass.tiu}, total ≥ ${r.formasi.total}` : "TWK ≥ 65, TIU ≥ 80, TKP ≥ 166"}.`;
-}
 
 /* Onboarding: muncul sekali kalau profil belum ada. */
 let obStep = 0;
@@ -569,21 +612,57 @@ $("obNext").onclick = () => {
 $("obLogin").onclick = () => $("btnSync").click();
 
 /* Halaman Pengaturan */
+const PROF_KEYS = ["nama", "instansi", "jabatan", "lokasi", "formasi", "sudahSubmit", "startDate", "skdDate", "minutes", "weekend", "tryoutDay", "firstTryout", "weak", "target"];
+const SCHED_KEYS = ["startDate", "skdDate", "minutes", "weekend", "tryoutDay", "weak", "firstTryout", "sudahSubmit"];
+const same = (a, b, k) => JSON.stringify(a[k] ?? null) === JSON.stringify(b[k] ?? null);
+const PH_COL = { "1 Fondasi": "var(--purple)", "2 Penguatan": "var(--orange)", "3 Simulasi": "var(--yellow)", "4 Pemantapan": "var(--green)" };
+function planStats(pr) {
+  const r = SKDPlan.build(effProfile(pr), TODAY), L = r.plan, c = t => L.filter(p => p.t === t).length;
+  const phases = []; L.forEach(p => { const last = phases[phases.length - 1]; if (last && last.p === p.p) last.n++; else phases.push({ p: p.p, d: p.d, n: 1 }); });
+  const mix = SKDQuiz.MIX[r.weak].full;
+  return { n: L.length, from: L[0].d, to: L[L.length - 1].d, belajar: c("Belajar"), tryout: c("Tryout"), opsional: c("Opsional"), jam: Math.round(L.filter(wajib).reduce((a, p) => a + p.m, 0) / 60), phases, weak: r.weak, mix, fm: r.formasi, target: +pr.target || 350 };
+}
+function previewHTML(nw, old) {
+  const row = (lbl, k, fmtV = v => v, sub = "") => { const a = old ? old[k] : null, b = nw[k], ch = old && a !== b; return `<div class="sp-row"><span>${lbl}${sub ? `<small>${sub}</small>` : ""}</span><b>${ch ? `<s>${fmtV(a)}</s> → <em>${fmtV(b)}</em>` : fmtV(b)}</b></div>`; };
+  const pass = nw.fm.total ? `TIU ≥ ${nw.fm.pass.tiu} · total ≥ ${nw.fm.total}` : `TWK ≥ ${nw.fm.pass.twk} · TIU ≥ ${nw.fm.pass.tiu} · TKP ≥ ${nw.fm.pass.tkp}`;
+  const m = nw.mix, tiu = m.num + m.non;
+  return `<div class="sp-rows">
+    ${row("Durasi", "n", v => v + " hari", `${fmt(nw.from)} – ${fmt(nw.to)}`)}
+    ${row("Sesi belajar", "belajar")}${row("Tryout", "tryout")}${row("Hari opsional", "opsional")}
+    ${row("Total belajar wajib", "jam", v => "± " + v + " jam")}
+  </div>
+  <div class="sp-sec"><span class="sp-lbl">Fase belajar</span>
+    <div class="pbar sp-phase">${nw.phases.map(f => `<i style="width:${f.n / nw.n * 100}%;background:${PH_COL[f.p]}"></i>`).join("")}</div>
+    <div class="sp-leg">${nw.phases.map(f => `<span><i style="background:${PH_COL[f.p]}"></i>${f.p.slice(2)} · ${fmt(f.d)}</span>`).join("")}</div></div>
+  <div class="sp-sec"><span class="sp-lbl">Soal latihan harian</span><p>${tiu + m.twk + m.tkp} soal · ${tiu} TIU · ${m.twk} TWK · ${m.tkp} TKP <small>(fokus ${nw.weak}${old && old.weak !== nw.weak ? `, sebelumnya ${old.weak}` : ""})</small></p></div>
+  <div class="sp-sec"><span class="sp-lbl">Ambang batas & target</span><p>${pass} · Target ${nw.target}${old && old.target !== nw.target ? ` <small>(sebelumnya ${old.target})</small>` : ""}</p></div>`;
+}
 function renderSettings() {
   const form = $("setForm");
   if (!form.dataset.mounted || form.dataset.for !== String(S.profile && S.profile.savedAt)) {
     mountForm(form, P); form.dataset.mounted = 1; form.dataset.for = String(S.profile && S.profile.savedAt);
-    form.oninput = () => { const v = readForm(form), e = checkForm(v); $("setErr").textContent = e; $("setSum").innerHTML = e ? "" : summaryHTML(v); };
+    form.oninput = settingsChanged;
   }
-  form.oninput();
+  settingsChanged();
 }
-$("setSave").onclick = () => {
+function settingsChanged() {
+  const v = readForm($("setForm")), e = checkForm(v), base = S.profile || {};
+  const changed = !S.profile || PROF_KEYS.some(k => !same(v, base, k)), sched = !S.profile || SCHED_KEYS.some(k => !same(v, base, k));
+  $("setErr").textContent = e;
+  ["setSave", "setSave2"].forEach(id => $(id).disabled = !changed || !!e);
+  $("setState").textContent = e ? "Periksa isian" : changed ? "Ada perubahan" : "Belum ada perubahan"; $("setState").classList.toggle("on", changed && !e);
+  if (e) return;
+  const nw = planStats(v), old = S.profile && changed ? planStats(base) : null;
+  $("setPrev").innerHTML = previewHTML(nw, old) + (sched && S.profile ? `<p class="sp-warn">Jadwal dan soal latihan akan dibuat ulang. Jawaban latihan di hari yang soalnya berubah akan kosong lagi.</p>` : "");
+}
+async function saveSettings() {
   const v = readForm($("setForm")), err = checkForm(v);
   if (err) { $("setErr").textContent = err; return; }
-  const old = S.profile || {}, changed = ["startDate", "skdDate", "minutes", "weekend", "tryoutDay", "weak"].some(k => String(old[k]) !== String(v[k]));
-  if (changed && S.profile && !confirm("Jadwal dan soal latihan akan dibuat ulang. Tanda selesai, skor tryout, dan kegiatan tambahan tetap tersimpan. Lanjut?")) return;
-  applyProfile(v); $("setForm").dataset.for = String(S.profile.savedAt);
-};
+  const base = S.profile || {}, sched = S.profile && SCHED_KEYS.some(k => !same(v, base, k));
+  if (sched && !await ask({ title: "Buat ulang jadwal?", body: "Jadwal dan soal latihan akan dibuat ulang dari pengaturan baru. Tanda selesai, skor tryout, dan kegiatan tambahan tetap tersimpan.", ok: "Simpan" })) return;
+  applyProfile(v); $("setForm").dataset.for = String(S.profile.savedAt); settingsChanged();
+}
+$("setSave").onclick = $("setSave2").onclick = saveSettings;
 
 /* ---------- profil, jadwal otomatis ---------- */
 function dataStart() {
@@ -594,9 +673,14 @@ function guessProfile() {
   const p = SKDPlan.defaults(TODAY); p.startDate = dataStart();
   return p;
 }
-function rebuild() {
-  const prof = S.profile ? Object.assign({}, S.profile) : guessProfile();
+/* Profil yang dipakai membuat jadwal: kalau fokus "otomatis" dan skor awal kosong, pakai tryout pertama yang tercatat. */
+function effProfile(pr) {
+  const prof = Object.assign({}, pr);
   if (!prof.firstTryout && S.tryouts.length) { const t0 = [...S.tryouts].sort((a, b) => a.date.localeCompare(b.date))[0]; if (!prof.weak || prof.weak === "auto") prof.weak = SKDPlan.weakest({ weak: "auto", firstTryout: t0 }); }
+  return prof;
+}
+function rebuild() {
+  const prof = effProfile(S.profile || guessProfile());
   const r = SKDPlan.build(prof, TODAY);
   PLAN = r.plan; P = Object.assign({}, r.profile, { weak: (S.profile && S.profile.weak) || "auto" }); WEAK = r.weak; FM = r.formasi;
   byDate = Object.fromEntries(PLAN.map(p => [p.d, p])); IDX = Object.fromEntries(PLAN.map((p, i) => [p.d, i]));
