@@ -439,3 +439,24 @@ body.side-mini .side nav a,body.side-mini .sbtn{justify-content:center;padding:1
 @media (max-width:720px){.dn-row>.dn-mid{flex:1 1 100%}}
 .setprev .chead{gap:10px}.setprev .chead h2{white-space:nowrap}.setprev .chead .pill{font-size:12px;padding:5px 10px;white-space:nowrap}
 @media (max-width:720px){.setbar .setsave:disabled{display:none}}
+
+/* ---------- referensi saya ---------- */
+.ref.mine{position:relative;align-items:center;padding-right:12px}
+.ref .rb{flex:1;min-width:0}
+.ref.note{cursor:pointer}.ref.note:hover{border-color:#44444b}
+.ref .ri.n{background:rgba(255,90,44,.14);color:var(--orange2)}
+.ref .nt{display:-webkit-box!important;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-line}
+.rtag{flex:none;font-size:11.5px;padding:3px 9px;border-radius:999px;background:#26262b;color:var(--muted);margin-left:auto}
+.rmore{flex:none;width:30px;height:30px;border-radius:9px;color:var(--muted);font-size:18px;line-height:1;display:grid;place-items:center}
+.rmore:hover{background:#26262b;color:var(--text)}
+.rmenu{position:absolute;right:10px;top:calc(100% - 6px);z-index:6;background:var(--card2);border:1px solid var(--line2);border-radius:12px;padding:4px;min-width:130px;box-shadow:0 14px 34px rgba(0,0,0,.5)}
+.rmenu button{display:block;width:100%;text-align:left;padding:9px 12px;border-radius:9px;font-size:13.5px}
+.rmenu button:hover{background:#26262b}.rmenu .danger{color:var(--red)}
+.myempty{min-height:110px}
+#myRefs .qfilter{margin:0 0 12px}
+.rtype{margin-bottom:6px}.rtype button{flex:1;text-align:center}
+.field textarea{width:100%;background:#0f0f11;border:1px solid var(--line2);border-radius:12px;padding:12px 14px;font-size:15px;outline:none;resize:vertical;line-height:1.55;font-family:inherit;color:inherit}
+.field textarea:focus{border-color:var(--orange)}
+#refModal .mbox{max-width:520px;max-height:calc(100vh - 40px);overflow:auto}
+.rlbl{display:block;font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em;margin:4px 2px 0}
+#refModal h2{margin-bottom:16px}

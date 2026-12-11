@@ -42,6 +42,8 @@ function merge(a, b) {
     [...((b.extra || {})[d] || []), ...((a.extra || {})[d] || [])].forEach(e => { const k = e.text; if (s.has(k)) { if (e.done) s.get(k).done = true; } else { const c = { ...e }; s.set(k, c); list.push(c); } });
     out.extra[d] = list;
   });
+  const rs = new Map(); [...(b.myrefs || []), ...(a.myrefs || [])].forEach(r => { const o = rs.get(r.id); if (!o || (r.at || 0) > (o.at || 0)) rs.set(r.id, r); });
+  out.myrefs = [...rs.values()].sort((x, y) => (y.at || 0) - (x.at || 0));
   const pa = a.profile, pb = b.profile;
   out.profile = pa && pb ? ((pa.savedAt || 0) > (pb.savedAt || 0) ? pa : pb) : (pb || pa || undefined);
   if (!out.profile) delete out.profile;

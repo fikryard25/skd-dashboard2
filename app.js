@@ -17,13 +17,13 @@ const VIEWS = { ringkasan: ["Ringkasan", "Progres belajar SKD kamu sekilas"], ha
 let S = load();
 function load() {
   let x = null; try { x = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
-  return Object.assign({ done: {}, min: {}, mood: {}, tryouts: [], extra: {}, ans: {} }, x && x.done ? x : {});
+  return Object.assign({ done: {}, min: {}, mood: {}, tryouts: [], extra: {}, ans: {}, myrefs: [] }, x && x.done ? x : {});
 }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} if (window.SKDSync) window.SKDSync.push(S); }
 /* Jembatan untuk sync.js (Firebase): baca state, ganti state dari cloud tanpa memicu upload ulang. */
 window.SKD = {
   get: () => S,
-  replace(x) { const had = JSON.stringify(S.profile || null); S = Object.assign({ done: {}, min: {}, mood: {}, tryouts: [], extra: {}, ans: {} }, x); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} if (JSON.stringify(S.profile || null) !== had) { rebuild(); if (S.profile) closeOnboarding(); if (view === "pengaturan") renderSettings(); } renderAll(); },
+  replace(x) { const had = JSON.stringify(S.profile || null); S = Object.assign({ done: {}, min: {}, mood: {}, tryouts: [], extra: {}, ans: {}, myrefs: [] }, x); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} if (JSON.stringify(S.profile || null) !== had) { rebuild(); if (S.profile) closeOnboarding(); if (view === "pengaturan") renderSettings(); } renderAll(); },
   toast: m => toast(m),
   ask: o => ask(o)
 };
@@ -84,7 +84,8 @@ $("dlg").onclick = e => { if (e.target === $("dlg") && dlgDone) dlgDone(false); 
 document.addEventListener("keydown", e => {
   if (e.key !== "Escape") return;
   if (dlgDone) return dlgDone(false);
-  ["actModal", "modal"].forEach(id => { const m = $(id); if (m && m.classList.contains("open")) m.classList.remove("open"); });
+  document.querySelectorAll(".rmenu").forEach(m => m.remove());
+  ["actModal", "modal", "refModal"].forEach(id => { const m = $(id); if (m && m.classList.contains("open")) m.classList.remove("open"); });
 });
 
 function toggle(d) { if (S.done[d]) delete S.done[d]; else S.done[d] = true; save(); renderAll(); toast(S.done[d] ? "Mantap, tercatat selesai ✓" : "Tanda selesai dihapus"); }
@@ -324,7 +325,9 @@ function renderHarian() {
   const r = $("minRange"), v = S.min[selDay] ?? p.m; r.value = v; $("minLbl").textContent = v + " mnt";
   r.oninput = () => { $("minLbl").textContent = r.value + " mnt"; };
   r.onchange = () => { S.min[selDay] = +r.value; save(); renderAll(); };
-  $("dRefs").innerHTML = refsFor(p).map(([t, u, d]) => `<a class="ref" href="${esc(u)}" target="_blank" rel="noopener"><span class="ri"><svg viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9"/></svg></span><span><b>${esc(t)}</b><span>${esc(d)}</span><span class="host">${esc(new URL(u).hostname)}</span></span></a>`).join("");
+  const groups = new Set(dayQs(selDay).map(q => q.group)), mine = (S.myrefs || []).filter(r => r.sec && groups.has(r.sec));
+  $("dRefs").innerHTML = (mine.length ? `<span class="rlbl">Referensimu</span>${mine.map(r => myRefHTML(r, false)).join("")}<span class="rlbl">Rekomendasi</span>` : "") + refsFor(p).map(([t, u, d]) => `<a class="ref" href="${esc(u)}" target="_blank" rel="noopener"><span class="ri"><svg viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9"/></svg></span><span><b>${esc(t)}</b><span>${esc(d)}</span><span class="host">${esc(new URL(u).hostname)}</span></span></a>`).join("");
+  bindMyRefs($("dRefs"));
   renderDayProg();
   if (qDay !== selDay) { qDay = selDay; qPage = 0; }
   renderQuiz(p);
@@ -435,11 +438,86 @@ function renderTryList() {
 }
 
 /* ---------- referensi ---------- */
+/* ---------- referensi saya (link & catatan buatan pengguna) ---------- */
+const IC_LINK = `<svg viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9"/></svg>`, IC_NOTE = `<svg viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>`;
+const hostOf = u => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch (e) { return u; } };
+let myFilter = "Semua";
+function myRefHTML(r, menu = true) {
+  const tag = r.sec ? `<span class="rtag">${esc(r.sec)}</span>` : "";
+  const more = menu ? `<button class="rmore" type="button" data-menu="${esc(r.id)}" aria-label="Menu">⋯</button>` : "";
+  if (r.type === "note") return `<div class="ref mine note" data-open="${esc(r.id)}" role="button" tabindex="0"><span class="ri n">${IC_NOTE}</span><span class="rb"><b>${esc(r.title)}</b><span class="nt">${esc(r.text || "")}</span></span>${tag}${more}</div>`;
+  return `<a class="ref mine" href="${esc(r.url)}" target="_blank" rel="noopener"><span class="ri">${IC_LINK}</span><span class="rb"><b>${esc(r.title || hostOf(r.url))}</b>${r.desc ? `<span>${esc(r.desc)}</span>` : ""}<span class="host">${esc(hostOf(r.url))}</span></span>${tag}${more}</a>`;
+}
+function bindMyRefs(root) {
+  root.querySelectorAll("[data-open]").forEach(el => { el.onclick = e => { if (!e.target.closest(".rmore,.rmenu")) openRef(el.dataset.open); }; el.onkeydown = e => { if (e.key === "Enter") openRef(el.dataset.open); }; });
+  root.querySelectorAll("[data-menu]").forEach(b => b.onclick = e => {
+    e.preventDefault(); e.stopPropagation();
+    const open = b.parentElement.querySelector(".rmenu"); document.querySelectorAll(".rmenu").forEach(m => m.remove()); if (open) return;
+    const m = document.createElement("div"); m.className = "rmenu";
+    m.innerHTML = `<button type="button" data-a="edit">Ubah</button><button type="button" data-a="del" class="danger">Hapus</button>`;
+    m.onclick = ev => { ev.preventDefault(); ev.stopPropagation(); const a = ev.target.dataset.a; m.remove(); if (a === "edit") openRef(b.dataset.menu); if (a === "del") delRef(b.dataset.menu); };
+    b.parentElement.appendChild(m);
+  });
+}
+document.addEventListener("click", e => { if (!e.target.closest(".rmenu,.rmore")) document.querySelectorAll(".rmenu").forEach(m => m.remove()); });
+function myRefsCard() {
+  const all = S.myrefs || [], secs = ["Semua", ...["Umum", "TWK", "TIU", "TKP", "SKB"].filter(k => all.some(r => r.sec === k))];
+  if (!secs.includes(myFilter)) myFilter = "Semua";
+  const list = all.filter(r => myFilter === "Semua" || r.sec === myFilter);
+  const chips = all.length > 5 && secs.length > 2 ? `<div class="qfilter" id="myFilter">${secs.map(k => `<button type="button" class="${myFilter === k ? "on" : ""}">${k}</button>`).join("")}</div>` : "";
+  return `<div class="card" style="grid-column:span 12" id="myRefs"><div class="chead"><h2><span class="dots"></span>Referensi saya</h2><button class="btn primary" id="btnRefAdd" type="button"><svg class="pico" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Tambah</button></div>${chips}
+    ${all.length ? `<div class="refs">${list.map(r => myRefHTML(r)).join("")}</div>` : `<div class="empty myempty"><div><b>Belum ada referensi</b><span class="sub">Simpan link atau catatan belajarmu sendiri di sini.</span></div></div>`}</div>`;
+}
+let refEdit = null;
+const RM = $("refModal");
+function setSeg(el, v) { el.dataset.val = v; el.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.v === v)); }
+function setRefType(t) { setSeg($("refType"), t); RM.querySelector(".rf-link").style.display = t === "link" ? "" : "none"; RM.querySelector(".rf-note").style.display = t === "note" ? "" : "none"; }
+["refType", "refSec"].forEach(id => $(id).querySelectorAll("button").forEach(b => b.onclick = () => { if (id === "refType") setRefType(b.dataset.v); else setSeg($(id), b.dataset.v); }));
+function openRef(id = null) {
+  const r = id ? (S.myrefs || []).find(x => x.id === id) : null; refEdit = r ? r.id : null;
+  $("refTitle").textContent = r ? (r.type === "note" ? "Catatan" : "Ubah link") : "Tambah referensi";
+  setRefType(r ? r.type : "link"); setSeg($("refSec"), r ? r.sec || "" : "");
+  $("refType").style.display = r ? "none" : "";
+  $("rUrl").value = r && r.url || ""; $("rLTitle").value = r && r.type === "link" ? r.title || "" : ""; $("rDesc").value = r && r.desc || "";
+  $("rNTitle").value = r && r.type === "note" ? r.title : ""; $("rText").value = r && r.text || "";
+  $("refDel").style.display = r ? "" : "none"; $("refErr").textContent = "";
+  RM.classList.add("open"); setTimeout(() => (r && r.type === "note" ? $("rText") : r ? $("rUrl") : $("rUrl")).focus(), 50);
+}
+async function delRef(id) {
+  const r = (S.myrefs || []).find(x => x.id === id); if (!r) return;
+  if (!await ask({ title: "Hapus referensi ini?", body: `<b class="w">${esc(r.title || hostOf(r.url))}</b> akan dihapus dari semua perangkatmu.`, ok: "Hapus" })) return;
+  S.myrefs = S.myrefs.filter(x => x.id !== id); save(); renderAll(); toast("Referensi dihapus");
+}
+$("refCancel").onclick = () => RM.classList.remove("open");
+RM.onclick = e => { if (e.target === RM) RM.classList.remove("open"); };
+$("refDel").onclick = () => { const id = refEdit; RM.classList.remove("open"); delRef(id); };
+$("refForm").onsubmit = e => {
+  e.preventDefault();
+  const type = $("refType").dataset.val, sec = $("refSec").dataset.val, it = { type, sec, at: Date.now() };
+  if (type === "link") {
+    let u = $("rUrl").value.trim(); if (!u) { $("refErr").textContent = "Isi link-nya dulu."; return; }
+    if (!/^https?:\/\//i.test(u)) u = "https://" + u;
+    try { const x = new URL(u); if (!x.hostname.includes(".")) throw 0; } catch (err) { $("refErr").textContent = "Link-nya belum valid, coba cek lagi."; return; }
+    Object.assign(it, { url: u, title: $("rLTitle").value.trim(), desc: $("rDesc").value.trim() });
+  } else {
+    const t = $("rNTitle").value.trim(); if (!t) { $("refErr").textContent = "Isi judul catatan dulu."; return; }
+    Object.assign(it, { title: t, text: $("rText").value.trim() });
+  }
+  S.myrefs = S.myrefs || [];
+  if (refEdit) Object.assign(S.myrefs.find(x => x.id === refEdit), it);
+  else S.myrefs.unshift(Object.assign({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6) }, it));
+  S.myrefs.sort((a, b) => (b.at || 0) - (a.at || 0));
+  RM.classList.remove("open"); save(); renderAll(); toast(refEdit ? "Referensi diperbarui" : "Referensi disimpan");
+};
+
 function renderRefs() {
   const titles = { umum: "Tryout & simulasi", TWK: "TWK", TIU: "TIU", TKP: "TKP", SKB: "SKB " + (P.jabatan || "") }, R = Object.assign({}, REFS, { SKB: skbRefs() });
-  $("refGrid").innerHTML = Object.keys(R).map(k => `<div class="card" style="grid-column:span ${k === "umum" ? 12 : 6}"><div class="chead"><h2><span class="dots"></span>${esc(titles[k])}</h2></div><div class="refs">${R[k].map(([t, u, d]) => `<a class="ref" href="${esc(u)}" target="_blank" rel="noopener"><span class="ri"><svg viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9"/></svg></span><span><b>${esc(t)}</b><span>${esc(d)}</span><span class="host">${esc(new URL(u).hostname)}</span></span></a>`).join("")}</div></div>`).join("")
+  $("refGrid").innerHTML = myRefsCard() + Object.keys(R).map(k => `<div class="card" style="grid-column:span ${k === "umum" ? 12 : 6}"><div class="chead"><h2><span class="dots"></span>${esc(titles[k])}</h2></div><div class="refs">${R[k].map(([t, u, d]) => `<a class="ref" href="${esc(u)}" target="_blank" rel="noopener"><span class="ri"><svg viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9"/></svg></span><span><b>${esc(t)}</b><span>${esc(d)}</span><span class="host">${esc(new URL(u).hostname)}</span></span></a>`).join("")}</div></div>`).join("")
     + `<div class="card" style="grid-column:span 12"><div class="chead"><h2><span class="dots"></span>Backup progres</h2></div><p class="sub">Progres tersimpan di browser ini, dan ikut tersinkron kalau kamu masuk dengan Google. Backup file berguna kalau tidak memakai akun.</p><div class="row2" style="max-width:420px"><button class="btn" onclick="document.getElementById('btnExport').click()">Simpan backup</button><button class="btn" onclick="document.getElementById('btnImport').click()">Pulihkan backup</button></div></div>`
     + `<div class="card" style="grid-column:span 12"><div class="chead"><h2><span class="dots"></span>Cara pakai latihan soal</h2></div><p class="sub">Setiap tanggal punya 12 soal sesuai topik jadwal (6 soal di hari tryout dan hari opsional). Porsi terbanyak untuk bagian terlemahmu (sekarang: <b class="w">${WEAK}</b>). Soal hitungan dibuat otomatis dengan angka berbeda tiap hari, soal TWK, verbal, logika, dan TKP diambil dari bank soal. Tingkat kesulitan: fase 1 lebih banyak mudah, fase 3–4 lebih banyak sulit. Di hari "buku kesalahan" dan weekend, soal yang pernah kamu jawab salah muncul lagi. Soal ini untuk latihan dan bukan soal resmi, jadi tetap kerjakan tryout lengkap di situs tryout.</p></div>`;
+  bindMyRefs($("refGrid"));
+  $("btnRefAdd").onclick = () => openRef();
+  if ($("myFilter")) $("myFilter").querySelectorAll("button").forEach(b => b.onclick = () => { myFilter = b.textContent; renderRefs(); });
 }
 
 /* ---------- modal tryout ---------- */
@@ -469,7 +547,7 @@ $("btnExport").onclick = () => { const a = document.createElement("a"); a.href =
 $("btnImport").onclick = () => $("fileImport").click();
 $("fileImport").onchange = e => {
   const f = e.target.files[0]; if (!f) return; const r = new FileReader();
-  r.onload = () => { try { const x = JSON.parse(r.result); if (!x.done) throw 0; S = Object.assign({ done: {}, min: {}, mood: {}, tryouts: [], extra: {}, ans: {} }, x); save(); renderAll(); toast("Backup dipulihkan"); } catch (err) { toast("File backup tidak valid"); } };
+  r.onload = () => { try { const x = JSON.parse(r.result); if (!x.done) throw 0; S = Object.assign({ done: {}, min: {}, mood: {}, tryouts: [], extra: {}, ans: {}, myrefs: [] }, x); save(); renderAll(); toast("Backup dipulihkan"); } catch (err) { toast("File backup tidak valid"); } };
   r.readAsText(f); e.target.value = "";
 };
 

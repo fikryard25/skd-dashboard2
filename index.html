@@ -240,6 +240,26 @@
     </div>
   </div>
 </div>
+<div class="modal" id="refModal">
+  <div class="mbox">
+    <h2 id="refTitle">Tambah referensi</h2>
+    <form id="refForm" autocomplete="off">
+      <div class="seg rtype" id="refType" data-val="link"><button type="button" data-v="link" class="on">Link</button><button type="button" data-v="note">Catatan</button></div>
+      <div class="rf-link">
+        <div class="field"><label>Link</label><input id="rUrl" inputmode="url" placeholder="misal: youtube.com/watch?v=…"></div>
+        <div class="field"><label>Judul (opsional)</label><input id="rLTitle" maxlength="100" placeholder="Kosongkan untuk memakai nama situs"></div>
+        <div class="field"><label>Keterangan singkat (opsional)</label><input id="rDesc" maxlength="160" placeholder="misal: cara cepat deret bertingkat"></div>
+      </div>
+      <div class="rf-note" style="display:none">
+        <div class="field"><label>Judul</label><input id="rNTitle" maxlength="100" placeholder="misal: Rumus perbandingan berbalik"></div>
+        <div class="field"><label>Isi catatan</label><textarea id="rText" rows="7" maxlength="5000" placeholder="Tulis catatanmu di sini"></textarea></div>
+      </div>
+      <div class="field"><label>Bagian (opsional)</label><div class="seg" id="refSec" data-val=""><button type="button" data-v="" class="on">Tanpa label</button><button type="button" data-v="Umum">Umum</button><button type="button" data-v="TWK">TWK</button><button type="button" data-v="TIU">TIU</button><button type="button" data-v="TKP">TKP</button><button type="button" data-v="SKB">SKB</button></div></div>
+      <div class="pf-err" id="refErr"></div>
+      <div class="mfoot"><button class="btn" id="refDel" type="button" style="margin-right:auto;color:var(--red)">Hapus</button><button class="btn" id="refCancel" type="button">Batal</button><button class="btn primary" type="submit">Simpan</button></div>
+    </form>
+  </div>
+</div>
 <div class="modal" id="actModal">
   <div class="mbox">
     <h2 id="actTitle">Tambah kegiatan</h2>
