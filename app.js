@@ -11,19 +11,19 @@ const BULAN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "O
 const BULAN_L = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
 const CAT_COL = { TIU: "var(--purple)", TWK: "var(--purple2)", TKP: "var(--orange)", Tryout: "var(--green)", Tambahan: "var(--yellow)", Lainnya: "#4a4a52" };
 const MOODS = [["😣", "Capek"], ["😕", "Kurang"], ["😐", "Biasa"], ["🙂", "Oke"], ["😃", "Semangat"]];
-const VIEWS = { ringkasan: ["Ringkasan", "Progres belajar SKD kamu sekilas"], harian: ["Belajar Harian", "Kegiatan, latihan soal, dan referensi per tanggal"], jadwal: ["Jadwal", "Rencana belajar sampai SKD"], tryout: ["Skor Tryout", "Perkembangan nilai per bagian"], pelamar: ["Pelamar CPNS", "Jumlah pelamar dan submit CPNS 2026 per instansi"], referensi: ["Referensi", "Tempat latihan dan bahan belajar"], pengaturan: ["Pengaturan", "Profil, formasi incaran, dan jadwal belajar"] };
+const VIEWS = { ringkasan: ["Ringkasan", "Progres belajar SKD kamu sekilas"], harian: ["Belajar Harian", "Kegiatan, latihan soal, dan referensi per tanggal"], jadwal: ["Jadwal", "Rencana belajar sampai SKD"], tryout: ["Progres Skor", "Tryout untuk posisimu, latihan untuk arah perbaikan"], pelamar: ["Pelamar CPNS", "Jumlah pelamar dan submit CPNS 2026 per instansi"], referensi: ["Referensi", "Tempat latihan dan bahan belajar"], pengaturan: ["Pengaturan", "Profil, formasi incaran, dan jadwal belajar"] };
 
 /* ---------- state ---------- */
-let S = load();
+let S = load(), BKC = null, RECC = null;
 function load() {
   let x = null; try { x = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
-  return Object.assign({ done: {}, min: {}, mood: {}, tryouts: [], extra: {}, ans: {}, myrefs: [] }, x && x.done ? x : {});
+  return Object.assign({ done: {}, min: {}, mood: {}, tryouts: [], extra: {}, ans: {}, myrefs: [], bk: {} }, x && x.done ? x : {});
 }
-function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} if (window.SKDSync) window.SKDSync.push(S); }
+function save() { BKC = RECC = null; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} if (window.SKDSync) window.SKDSync.push(S); }
 /* Jembatan untuk sync.js (Firebase): baca state, ganti state dari cloud tanpa memicu upload ulang. */
 window.SKD = {
   get: () => S,
-  replace(x) { const had = JSON.stringify(S.profile || null); S = Object.assign({ done: {}, min: {}, mood: {}, tryouts: [], extra: {}, ans: {}, myrefs: [] }, x); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} if (JSON.stringify(S.profile || null) !== had) { rebuild(); if (S.profile) closeOnboarding(); if (view === "pengaturan") renderSettings(); } renderAll(); },
+  replace(x) { const had = JSON.stringify(S.profile || null); S = Object.assign({ done: {}, min: {}, mood: {}, tryouts: [], extra: {}, ans: {}, myrefs: [], bk: {} }, x); BKC = RECC = null; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} if (JSON.stringify(S.profile || null) !== had) { rebuild(); if (S.profile) closeOnboarding(); if (view === "pengaturan") renderSettings(); } renderAll(); },
   toast: m => toast(m),
   ask: o => ask(o)
 };
@@ -88,7 +88,7 @@ document.addEventListener("keydown", e => {
   ["actModal", "modal", "refModal"].forEach(id => { const m = $(id); if (m && m.classList.contains("open")) m.classList.remove("open"); });
 });
 
-function toggle(d) { if (S.done[d]) delete S.done[d]; else S.done[d] = true; save(); renderAll(); toast(S.done[d] ? "Mantap, tercatat selesai ✓" : "Tanda selesai dihapus"); }
+function toggle(d) { if (S.done[d]) delete S.done[d]; else S.done[d] = true; save(); renderAll(); if (S.done[d] && d === TODAY) fireCelebrate(); else toast(S.done[d] ? "Mantap, tercatat selesai ✓" : "Tanda selesai dihapus"); }
 
 /* ---------- router ---------- */
 let view = "ringkasan";
@@ -96,6 +96,7 @@ function route() {
   const h = (location.hash || "#ringkasan").slice(1).split("/");
   view = VIEWS[h[0]] ? h[0] : "ringkasan";
   if (view === "harian" && h[1] && byDate[h[1]]) selDay = h[1];
+  if (view === "tryout") setPTab(h[1] === "latihan" ? "latihan" : "tryout");
   document.querySelectorAll(".view").forEach(v => v.classList.toggle("on", v.id === "v-" + view));
   document.querySelectorAll("#nav a, #bottomNav a").forEach(a => a.classList.toggle("on", a.dataset.v === view));
   $("viewTitle").textContent = VIEWS[view][0]; $("viewSub").textContent = VIEWS[view][1];
@@ -127,8 +128,8 @@ function renderTop() {
   const w = PLAN.filter(wajib), dn = w.filter(p => S.done[p.d]).length;
   $("statDone").innerHTML = `${dn}<small>/${w.length}</small>`;
   $("statBest").textContent = S.tryouts.length ? Math.max(...S.tryouts.map(total)) : "–";
-  let a = 0, c = 0; PLAN.forEach(p => { const s = quizStats(p.d); a += s.a; c += s.c; });
-  $("statAcc").innerHTML = a ? `${Math.round(c / a * 100)}<small>% · ${a} soal</small>` : "–";
+  const R = practiceRecs(), a = R.reduce((x, r) => x + r.w, 0), c = R.reduce((x, r) => x + r.c, 0);
+  $("statAcc").innerHTML = a ? `${Math.round(c / a * 100)}<small>% · ${nf(Math.round(a))} soal</small>` : "–";
 }
 function renderToday() {
   const d = focusDay(), p = byDate[d], s = dayQStats(d), ex = S.extra[d] || [];
@@ -138,6 +139,9 @@ function renderToday() {
   if (d === TODAY) h += missedHTML();
   h += ex.slice(0, 2).map((e, k) => `<div class="task tbox ex ${e.done ? "on" : ""}" data-k="${k}"><span class="cb ${e.done ? "on" : ""}">${ck}</span><div class="tx"><span>${esc(e.text)}</span></div>${e.min ? `<small class="sub small">${e.min} mnt</small>` : ""}</div>`).join("");
   if (ex.length > 2) h += `<a class="tmore" href="#harian/${d}">+${ex.length - 2} kegiatan lainnya ›</a>`;
+  if (d === TODAY) bkKeep(d);
+  const bu = bkUnit(bkMap()[d]);
+  if (bu) { const bx = (S.bk || {})[d]; h += `<a class="task tbox qz bkq" href="#harian/${d}"><div class="tx"><span>Latihan booklet · ${esc(BK_LBL[bu.t] || bu.t)}</span><small>${esc(bu.f.replace(/\.pdf$/i, ""))} · hal. ${bu.a}${bu.b > bu.a ? "–" + bu.b : ""}</small></div><b>${bkDone(d) ? bkResText(bu, bx.r).replace(/<[^>]+>/g, "").split(" · ")[0] + " ✓" : "Isi skor ›"}</b></a>`; }
   if (s.n) h += `<a class="task tbox qz" href="#harian/${d}"><div class="tx"><span>Latihan soal hari ini</span><small>${mixText(s)}</small></div><b>${s.a}/${s.n} dijawab</b></a>`;
   $("todayList").innerHTML = h;
   $("todayList").querySelectorAll(".ex").forEach(el => el.onclick = () => { const e = S.extra[d][+el.dataset.k]; e.done = !e.done; save(); renderAll(); toast(e.done ? "Kegiatan selesai ✓" : "Tanda selesai dihapus"); });
@@ -231,7 +235,7 @@ function renderMile() {
 }
 
 /* ---------- pelamar ---------- */
-const pelamar = { data: PELAMAR_SNAPSHOT, loaded: false, sort: { k: "pelamar", dir: -1 } };
+const pelamar = { data: PELAMAR_SNAPSHOT, loaded: false, sort: { k: "rasio", dir: -1 } };
 async function loadPelamar(force) {
   pelamar.loaded = true; $("pAsOf").textContent = "Memuat…";
   try {
@@ -271,7 +275,7 @@ function renderPelamar() {
   $("pSubPct").textContent = Math.round(ts / tp * 100) + "% pelamar sudah submit";
   $("pAsOf").textContent = asOfText(D.asOf);
   const cols = [["no", "#"], ["instansi", "Instansi"], ["kebutuhan", "Kebutuhan"], ["pelamar", "Pelamar"], ["submit", "Submit"], ["persenSubmit", "% Submit"], ["rasio", "Ketatnya"]];
-  $("pTable").innerHTML = `<table><thead><tr>${cols.map(([c, l]) => `<th data-k="${c === "no" ? "pelamar" : c}">${l}${k === c ? (dir < 0 ? " ↓" : " ↑") : ""}</th>`).join("")}</tr></thead><tbody>${R.map((r, i) => { const [c, l] = statusOf(r.rasio); return `<tr class="${r.fav ? "fav" : ""}"><td>${i + 1}</td><td>${esc(r.instansi)}</td><td>${nf(r.kebutuhan)}</td><td>${nf(r.pelamar)}</td><td>${nf(r.submit)}</td><td>${r.persenSubmit}%<span class="sbar"><i style="width:${r.persenSubmit}%"></i></span></td><td><span class="st ${c}">${l} ${r.rasio.toFixed(1).replace(".", ",")} : 1</span></td></tr>`; }).join("")}</tbody></table>`;
+  $("pTable").innerHTML = `<table><thead><tr>${cols.map(([c, l]) => `<th data-k="${c === "no" ? "rasio" : c}">${l}${k === c ? (dir < 0 ? " ↓" : " ↑") : ""}</th>`).join("")}</tr></thead><tbody>${R.map((r, i) => { const [c, l] = statusOf(r.rasio); return `<tr class="${r.fav ? "fav" : ""}"><td>${i + 1}</td><td>${esc(r.instansi)}</td><td>${nf(r.kebutuhan)}</td><td>${nf(r.pelamar)}</td><td>${nf(r.submit)}</td><td>${r.persenSubmit}%<span class="sbar"><i style="width:${r.persenSubmit}%"></i></span></td><td><span class="st ${c}">${l} ${r.rasio.toFixed(1).replace(".", ",")} : 1</span></td></tr>`; }).join("")}</tbody></table>`;
   $("pTable").querySelectorAll("th").forEach(th => th.onclick = () => { const nk = th.dataset.k; pelamar.sort = { k: nk, dir: pelamar.sort.k === nk ? -pelamar.sort.dir : (nk === "instansi" ? 1 : -1) }; renderPelamar(); });
 }
 $("pRefresh").onclick = () => loadPelamar(true);
@@ -296,6 +300,7 @@ function renderDayProg() {
   const p = byDate[selDay], ex = S.extra[selDay] || [], qs = dayQStats(selDay), el = $("dProg");
   const tasks = [];
   if (p.t !== "Istirahat") tasks.push(!!S.done[selDay]);
+  if (bkMap()[selDay] != null) tasks.push(bkDone(selDay));
   ex.forEach(e => tasks.push(!!e.done));
   if (qs.n) tasks.push(qs.a >= qs.n);
   if (!tasks.length) { el.className = "dprog"; el.innerHTML = `<div class="plbl"><span>Hari istirahat, tidak ada target</span></div>`; return; }
@@ -311,9 +316,11 @@ function renderHarian() {
   const tIn = !!byDate[TODAY] && selDay !== TODAY;
   $("dTodayL").style.display = tIn && selDay > TODAY ? "" : "none"; $("dTodayR").style.display = tIn && selDay < TODAY ? "" : "none";
   const qst = dayQStats(selDay);
+  if (selDay === TODAY) bkKeep(selDay);
   const ck = `<svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>`;
   $("dMain").className = "task main-task" + (S.done[selDay] ? " on" : "");
-  $("dMain").innerHTML = `<button class="cb ${S.done[selDay] ? "on" : ""}" id="mainCb" aria-label="Tandai selesai">${ck}</button><div class="tx"><span class="tag ${p.t}">${p.t}</span><span style="display:block">${esc(focusText(p))}</span><small>Kegiatan utama · ${S.min[selDay] ?? p.m} menit</small>${p.n ? `<small class="note">${esc(p.n)}</small>` : ""}${qst.n ? `<div class="qline"><small>Latihan: ${mixText(qst)}</small><button class="linkbtn" id="goQuiz" type="button">Kerjakan ›</button></div>` : ""}</div>`;
+  $("dMain").innerHTML = `<button class="cb ${S.done[selDay] ? "on" : ""}" id="mainCb" aria-label="Tandai selesai">${ck}</button><div class="tx"><span class="tag ${p.t}">${p.t}</span><span style="display:block">${esc(focusText(p))}</span><small>Kegiatan utama · ${S.min[selDay] ?? p.m} menit</small>${p.n ? `<small class="note">${esc(p.n)}</small>` : ""}${qst.n ? `<div class="qline"><small>Latihan: ${mixText(qst)}</small><button class="linkbtn" id="goQuiz" type="button">Kerjakan ›</button></div>` : ""}${bkHTML(selDay)}</div>`;
+  bindBk($("dMain"), renderAll);
   if ($("goQuiz")) $("goQuiz").onclick = () => document.querySelector(".c-quiz").scrollIntoView({ behavior: "smooth", block: "start" });
   $("dMissed").innerHTML = selDay === TODAY ? missedHTML() : "";
   $("mainCb").onclick = () => { if (!S.done[selDay] && p.t === "Tryout") { S.done[selDay] = true; save(); renderAll(); openModal(selDay); } else toggle(selDay); };
@@ -428,6 +435,260 @@ function renderPlan() {
   el.querySelectorAll("[data-o]").forEach(b => b.onclick = () => openDay(b.dataset.o));
   el.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { const i = S.tryouts.findIndex(t => t.date === b.dataset.t); openModal(b.dataset.t, i >= 0 ? i : null); });
 }
+
+/* ---------- latihan booklet (bank soal PDF milik pengguna, hanya metadata) ---------- */
+const BKD = window.SKDBank || { files: [], units: [] };
+const BK_LBL = { aritmatika: "Aritmetika & soal cerita", deret: "Deret angka & huruf", silogisme: "Silogisme", analitis: "Logika analitis", verbal: "Sinonim & antonim", analogi: "Analogi", figural: "Figural", tiu: "TIU campuran", pancasila: "Pancasila", uud: "UUD 1945", amandemen: "Tata negara & lembaga", sejarah: "Sejarah & NKRI", bhinneka: "Bela negara & nasionalisme", bahasa: "Bahasa Indonesia", kebijakan: "Kebijakan pemerintah", twk: "TWK campuran", tkp: "TKP" };
+const BK_ORDER = { TIU: ["aritmatika", "deret", "silogisme", "analitis", "verbal", "analogi", "figural", "tiu"], TWK: ["pancasila", "uud", "amandemen", "sejarah", "bhinneka", "bahasa", "kebijakan", "twk"], TKP: ["tkp"] };
+const QZ2BK = { persen: "aritmatika", pecahan: "aritmatika", perbandingan: "aritmatika", pekerjaan: "aritmatika", kecepatan: "aritmatika", untungrugi: "aritmatika", rataRata: "aritmatika", umur: "aritmatika", bunga: "aritmatika", deret: "deret", verbal: "verbal", analogi: "analogi", silogisme: "silogisme", analitis: "analitis", pancasila: "pancasila", uud: "uud", amandemen: "amandemen", sejarah: "sejarah", bhinneka: "bhinneka", kasus: "twk" };
+const LBL2Q = Object.fromEntries(Object.entries(SKDQuiz.LABEL).map(([k, v]) => [v, k]));
+const secOfKey = k => BK_ORDER.TIU.includes(k) ? "TIU" : BK_ORDER.TWK.includes(k) ? "TWK" : "TKP";
+const IC_BOOK = `<svg viewBox="0 0 24 24"><path d="M4 19.5V5a2 2 0 0 1 2-2h12v15H6.5A2.5 2.5 0 0 0 4 20.5 2.5 2.5 0 0 0 6.5 23H18"/><path d="M8 7h6M8 11h4"/></svg>`;
+const since = n => iso(new Date(parse(TODAY).getTime() - n * 864e5));
+function bkUnit(i) { const u = BKD.units[i]; if (!u) return null; const f = BKD.files[u[1]]; return { i, s: u[0], f: f.f, a: u[2], b: u[3], n: u[4], t: u[5], k: f.k }; }
+function bkLink() { const l = (S.profile && S.profile.drive) || ""; return /^https?:\/\//i.test(l) ? l : ""; }
+
+/* Semua hasil latihan (soal dashboard + skor booklet) dalam satu format: c = nilai benar, w = jumlah soal. */
+function practiceRecs() {
+  if (RECC) return RECC;
+  const out = [];
+  for (const p of PLAN) {
+    if (p.d > TODAY) break;
+    dayQs(p.d).forEach(q => { const v = S.ans[q.id]; if (v == null) return; out.push({ d: p.d, s: q.group, k: q.group === "TKP" ? "tkp" : QZ2BK[LBL2Q[q.topicLabel]] || q.group.toLowerCase(), c: q.points ? (q.points[v] || 0) / 5 : v === q.answer ? 1 : 0, w: 1 }); });
+  }
+  Object.entries(S.bk || {}).forEach(([d, x]) => (x && x.r || []).forEach(r => { if (!(r.n > 0)) return; const s = secOfKey(r.t); out.push({ d, s, k: r.t, c: s === "TKP" ? Math.min(r.b / 5, r.n) : Math.min(r.b, r.n), w: r.n, bk: 1 }); }));
+  return RECC = out;
+}
+function agg(recs, keyFn) { const m = {}; recs.forEach(r => { const k = keyFn(r); if (k == null) return; const a = m[k] || (m[k] = { c: 0, w: 0, days: new Set() }); a.c += r.c; a.w += r.w; a.days.add(r.d); }); return m; }
+/* Sub-materi prioritas: akurasi terendah 30 hari terakhir, minimal 10 soal. Bagian terlemah (fokus) sedikit didahulukan. */
+function prioList() {
+  const m = agg(practiceRecs().filter(r => r.d >= since(30)), r => r.k), adj = x => x.acc - (x.s === WEAK ? .03 : 0);
+  return Object.entries(m).filter(([, a]) => a.w >= 10).map(([k, a]) => ({ k, s: secOfKey(k), acc: a.c / a.w, w: Math.round(a.w), wrong: Math.round(a.w - a.c), days: a.days.size })).sort((a, b) => adj(a) - adj(b) || b.w - a.w);
+}
+/* Booklet yang cocok dengan sesi utama. Hanya di hari Belajar; hari buku kesalahan memakai sub-materi prioritas. */
+function bkWant(p, rank) {
+  if (!p || p.t !== "Belajar") return null;
+  const f = p.f, review = /Buku kesalahan/.test(f);
+  const sec = /TIU/.test(f) ? "TIU" : /TWK/.test(f) ? "TWK" : /TKP/.test(f) ? "TKP" : WEAK;
+  let keys = [];
+  if (!review) {
+    if (sec === "TIU") { if (/pecahan|persen|soal cerita|kecepatan|untung/.test(f)) keys.push("aritmatika"); if (/deret/.test(f)) keys.push("deret"); if (/perbandingan/.test(f) && !keys.includes("aritmatika")) keys.push("aritmatika"); if (/silogisme/.test(f)) keys.push("silogisme"); if (/analitis/.test(f)) keys.push("analitis"); if (/verbal|sinonim/.test(f)) keys.push("verbal", "analogi"); if (/campuran/.test(f)) keys.push("tiu", "figural"); }
+    else if (sec === "TWK") { if (/Pancasila/.test(f)) keys.push("pancasila"); if (/UUD/.test(f) && !/amandemen/.test(f)) keys.push("uud"); if (/amandemen|lembaga/.test(f)) keys.push("amandemen", "kebijakan"); if (/sejarah|NKRI/.test(f)) keys.push("sejarah"); if (/Bhinneka|bela negara|integritas/.test(f)) keys.push("bhinneka", "bahasa", "twk"); }
+    else keys.push("tkp");
+  }
+  const r = rank || {}, order = (a, b) => (r[a] ?? 99) - (r[b] ?? 99);
+  keys = keys.length ? keys.sort(order) : BK_ORDER[sec].slice().sort(order);
+  return { sec, keys };
+}
+function bkPick(w, used) {
+  for (const k of w.keys) { const i = BKD.units.findIndex((u, j) => u[0] === w.sec && u[5] === k && !used.has(j)); if (i >= 0) return i; }
+  const i = BKD.units.findIndex((u, j) => u[0] === w.sec && !used.has(j)); return i >= 0 ? i : null;
+}
+/* Pembagian booklet ke tanggal. Booklet yang sudah tersimpan (dibuka/diberi skor) tidak berubah. */
+function bkMap() {
+  if (BKC) return BKC;
+  const bk = S.bk || {}, used = new Set(), map = {};
+  Object.values(bk).forEach(x => { if (x && x.u != null) used.add(x.u); });
+  const rank = Object.fromEntries(prioList().map((x, i) => [x.k, i]));
+  for (const p of PLAN) {
+    const s = bk[p.d];
+    if (s && s.u != null) { map[p.d] = s.u; continue; }
+    const w = bkWant(p, rank); if (!w) continue;
+    const u = bkPick(w, used); if (u != null) { used.add(u); map[p.d] = u; }
+  }
+  return BKC = map;
+}
+function bkKeep(d) { const u = bkMap()[d]; if (u == null || (S.bk && S.bk[d])) return; S.bk = S.bk || {}; S.bk[d] = { u, at: Date.now() }; save(); }
+const bkEdit = new Set();
+function bkResText(u, r) {
+  if (u.s === "TKP") { const n = r.reduce((a, x) => a + x.n, 0), b = r.reduce((a, x) => a + x.b, 0); return `<b>${b}</b> poin dari ${n} soal · ${Math.round(b / (n * 5) * 100)}%`; }
+  const n = r.reduce((a, x) => a + x.n, 0), b = r.reduce((a, x) => a + x.b, 0);
+  return `<b>${b}/${n}</b> benar · ${Math.round(b / n * 100)}%` + (r.length > 1 ? ` <span class="bkparts">${r.map(x => `${esc(BK_LBL[x.t] || x.t)} ${x.b}/${x.n}`).join(" · ")}</span>` : "");
+}
+function bkRowHTML(u, r) {
+  const opts = BK_ORDER[u.s].map(k => `<option value="${k}" ${k === r.t ? "selected" : ""}>${BK_LBL[k]}</option>`).join("");
+  return u.s === "TKP"
+    ? `<div class="bkrow"><input type="hidden" value="tkp" data-f="t"><input type="number" min="0" inputmode="numeric" placeholder="poin" value="${r.b ?? ""}" data-f="b"><span>poin dari</span><input type="number" min="1" inputmode="numeric" placeholder="soal" value="${r.n || ""}" data-f="n"><span>soal</span></div>`
+    : `<div class="bkrow"><select data-f="t" aria-label="Sub-materi">${opts}</select><input type="number" min="0" inputmode="numeric" placeholder="benar" value="${r.b ?? ""}" data-f="b"><span>/</span><input type="number" min="1" inputmode="numeric" placeholder="soal" value="${r.n || ""}" data-f="n"><button type="button" class="bkdel" aria-label="Hapus baris">×</button></div>`;
+}
+function bkHTML(d) {
+  const ui = bkMap()[d]; if (ui == null) return "";
+  const u = bkUnit(ui), x = (S.bk || {})[d] || {}, saved = x.r && x.r.length && !bkEdit.has(d), link = bkLink();
+  const meta = `${esc(u.f.replace(/\.pdf$/i, ""))} · hal. ${u.a}${u.b > u.a ? "–" + u.b : ""}${u.n ? " · ±" + u.n + " soal" : ""}${u.k ? ` · kunci hal. ${u.k[0]}${u.k[1] > u.k[0] ? "–" + u.k[1] : ""}` : ""}`;
+  const rows = x.r && x.r.length ? x.r : [{ t: u.t, b: null, n: u.n || null }];
+  return `<div class="bk ${saved ? "on" : ""}" data-d="${d}">
+    <div class="bkh"><span class="bkico">${IC_BOOK}</span><div class="bkt"><b>Latihan booklet · ${esc(BK_LBL[u.t] || u.t)}</b><small>${meta}</small></div>
+    ${link ? `<a class="linkbtn" href="${esc(link)}" target="_blank" rel="noopener">Buka folder ›</a>` : `<a class="linkbtn" href="#pengaturan">Atur link folder ›</a>`}</div>
+    ${saved ? `<div class="bkres"><span>${bkResText(u, x.r)}</span><button type="button" class="linkbtn" data-bk="edit">Ubah skor</button></div>`
+    : `<div class="bkform"><div class="bkrows">${rows.map(r => bkRowHTML(u, r)).join("")}</div><div class="bkerr"></div>
+      <div class="bkact">${u.s !== "TKP" ? `<button type="button" class="linkbtn" data-bk="split">+ Pecah per sub-materi</button>` : ""}<button type="button" class="linkbtn dim" data-bk="swap">Ganti booklet</button><button type="button" class="btn sm primary" data-bk="save">Simpan skor</button></div></div>`}
+  </div>`;
+}
+function bindBk(root, after) {
+  root.querySelectorAll(".bk").forEach(el => {
+    const d = el.dataset.d, u = bkUnit(bkMap()[d]); if (!u) return;
+    const btn = k => el.querySelector(`[data-bk=${k}]`);
+    el.querySelectorAll(".bkdel").forEach(b => b.onclick = () => { if (el.querySelectorAll(".bkrow").length > 1) b.parentElement.remove(); });
+    if (btn("edit")) btn("edit").onclick = () => { bkEdit.add(d); after(); };
+    if (btn("split")) btn("split").onclick = () => { const used = [...el.querySelectorAll("select")].map(s => s.value), t = BK_ORDER[u.s].find(k => !used.includes(k)) || u.t; el.querySelector(".bkrows").insertAdjacentHTML("beforeend", bkRowHTML(u, { t })); bindBk(root, after); };
+    if (btn("swap")) btn("swap").onclick = () => {
+      const used = new Set(Object.values(bkMap())), w = bkWant(byDate[d]) || { sec: u.s, keys: BK_ORDER[u.s] };
+      const n = bkPick({ sec: u.s, keys: w.keys }, used);
+      if (n == null) return toast("Semua booklet bagian ini sudah terjadwal");
+      S.bk = S.bk || {}; S.bk[d] = { u: n, at: Date.now() }; bkEdit.delete(d); save(); after(); toast("Booklet diganti");
+    };
+    if (btn("save")) btn("save").onclick = () => {
+      const rows = [...el.querySelectorAll(".bkrow")].map(r => ({ t: r.querySelector("[data-f=t]").value, b: r.querySelector("[data-f=b]").value, n: r.querySelector("[data-f=n]").value })), err = el.querySelector(".bkerr");
+      for (const r of rows) {
+        if (r.n === "" || r.b === "") { err.textContent = u.s === "TKP" ? "Isi poin dan jumlah soal dulu." : "Isi jumlah benar dan jumlah soal dulu."; return; }
+        r.b = Math.round(+r.b); r.n = Math.round(+r.n);
+        if (!(r.n > 0) || r.b < 0) { err.textContent = "Angkanya belum valid."; return; }
+        if (u.s === "TKP" ? r.b > r.n * 5 : r.b > r.n) { err.textContent = u.s === "TKP" ? `Poin maksimal ${r.n * 5} untuk ${r.n} soal.` : "Jumlah benar tidak boleh lebih dari jumlah soal."; return; }
+      }
+      S.bk = S.bk || {}; S.bk[d] = { u: u.i, r: rows, at: Date.now() }; bkEdit.delete(d); save(); after(); toast("Skor booklet tersimpan ✓");
+    };
+    el.querySelectorAll("input").forEach(i => i.oninput = () => { el.querySelector(".bkerr").textContent = ""; });
+  });
+}
+const bkDone = d => { const x = S.bk && S.bk[d]; return !!(x && x.r && x.r.length); };
+
+/* ---------- streak ---------- */
+const weekKey = d => { const x = parse(d); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return iso(x); };
+/* +1 tiap hari yang ditandai selesai. Hari istirahat/opsional yang kosong tidak memutus. 1 nyawa cadangan per minggu untuk sesi wajib yang terlewat. Hari ini belum dihitung sampai ditandai. */
+function streakInfo() {
+  let cur = 0, best = 0, wk = null, life = false;
+  for (const p of PLAN) {
+    if (p.d > TODAY) break;
+    const k = weekKey(p.d); if (k !== wk) { wk = k; life = false; }
+    if (S.done[p.d]) { cur++; best = Math.max(best, cur); }
+    else if (p.d === TODAY || !wajib(p)) continue;
+    else if (!life) life = true;
+    else cur = 0;
+  }
+  return { cur, best, lifeUsed: wk === weekKey(TODAY) && life };
+}
+const FIRE = c => `<svg viewBox="0 0 24 24"><path d="M12 2c1 4 5 6 5 11a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5 0 2 1 3 2 3 0-3-1-6 1-9.5z" fill="${c}" stroke="none"/></svg>`;
+function renderStreak() {
+  const s = streakInfo(), mon = parse(weekKey(TODAY)), D = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"];
+  $("stkNum").textContent = s.cur; $("stkBest").textContent = "Rekor " + Math.max(s.best, s.cur);
+  $("stkWeek").innerHTML = D.map((n, i) => {
+    const x = new Date(mon); x.setDate(mon.getDate() + i); const d = iso(x), p = byDate[d];
+    let cls = "", ic = "";
+    if (S.done[d]) { cls = "on"; ic = FIRE("#ff5a2c"); }
+    else if (p && p.t === "Istirahat") { cls = "rest"; ic = `<svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>`; }
+    else if (p && d < TODAY && wajib(p)) cls = "miss";
+    return `<div class="sday"><div class="sfl ${cls} ${d === TODAY ? "t" : ""}">${ic}</div><span class="${d === TODAY ? "now" : ""}">${n}</span></div>`;
+  }).join("");
+  $("stkMsg").textContent = S.done[TODAY] ? "Hari ini sudah tercatat. Sampai besok!" : byDate[TODAY] && byDate[TODAY].t === "Istirahat" ? "Hari istirahat, streak tetap aman." : "Tandai selesai hari ini untuk jaga streak." + (s.lifeUsed ? " Nyawa cadangan minggu ini sudah terpakai." : "");
+}
+function fireCelebrate() {
+  const s = streakInfo(), ov = $("fireOv"), soal = practiceRecs().reduce((a, r) => a + r.w, 0);
+  $("fireNum").textContent = s.cur; $("fireSub").textContent = `Sesi hari ini tercatat.${soal ? ` Total ${nf(Math.round(soal))} soal sudah kamu kerjakan.` : ""}`;
+  ov.classList.remove("show"); void ov.offsetWidth; ov.classList.add("show"); setTimeout(() => $("fireOk").focus(), 50);
+}
+$("fireOk").onclick = () => $("fireOv").classList.remove("show");
+$("fireOv").onclick = e => { if (e.target === $("fireOv")) $("fireOv").classList.remove("show"); };
+
+/* ---------- progres skor: tab latihan ---------- */
+let pTab = (() => { try { return localStorage.getItem("skd-ptab") || "tryout"; } catch (e) { return "tryout"; } })(), rpOff = null, akRange = 30;
+const SEC_COL = { TWK: "#b9b0ff", TIU: "#8b7cf6", TKP: "#ff5a2c" }, trOn = { TWK: true, TIU: true, TKP: true };
+function setPTab(t) { pTab = t; try { localStorage.setItem("skd-ptab", t); } catch (e) {} }
+function applyPTab() {
+  document.querySelectorAll("#pTabs button").forEach(b => b.classList.toggle("on", b.dataset.t === pTab));
+  $("pTry").style.display = pTab === "tryout" ? "" : "none"; $("pLat").style.display = pTab === "latihan" ? "" : "none";
+  const rc = practiceRecs().reduce((a, r) => a + r.w, 0);
+  $("pTabTry").textContent = S.tryouts.length; $("pTabLat").textContent = nf(Math.round(rc)) + " soal";
+}
+document.querySelectorAll("#pTabs button").forEach(b => b.onclick = () => { location.hash = b.dataset.t === "latihan" ? "#tryout/latihan" : "#tryout"; });
+function weekRange(off) { const mon = parse(weekKey(TODAY)); mon.setDate(mon.getDate() + 7 * off); const sun = new Date(mon); sun.setDate(mon.getDate() + 6); return [iso(mon), iso(sun)]; }
+const pct = (c, w) => w ? Math.round(c / w * 100) : null;
+function weekStats(off) {
+  const [a, b] = weekRange(off), recs = practiceRecs().filter(r => r.d >= a && r.d <= b), days = PLAN.filter(p => p.d >= a && p.d <= b);
+  if (!days.length) return null;
+  const past = days.filter(p => (p.d < TODAY || S.done[p.d]) && p.d <= TODAY && wajib(p)), dn = past.filter(p => S.done[p.d]).length;
+  const tgt = days.reduce((t, p) => t + (p.t === "Istirahat" ? 0 : dayQs(p.d).length) + (bkMap()[p.d] != null ? (bkUnit(bkMap()[p.d]).n || 20) : 0), 0);
+  const vol = recs.reduce((t, r) => t + r.w, 0), sec = agg(recs, r => r.s), all = agg(recs, () => "x").x;
+  const sv = k => sec[k] && sec[k].w >= 10 ? pct(sec[k].c, sec[k].w) : null;
+  return { a, b, n: Math.round(vol), kons: past.length ? Math.round(dn / past.length * 100) : null, vol: tgt ? Math.min(100, Math.round(vol / tgt * 100)) : null, acc: all && all.w >= 10 ? pct(all.c, all.w) : null, TWK: sv("TWK"), TIU: sv("TIU"), TKP: sv("TKP") };
+}
+function spiderSVG(cur, prev) {
+  const ax = [["Konsistensi", "kons"], ["Volume latihan", "vol"], ["Akurasi", "acc"], ["TWK", "TWK"], ["TIU", "TIU"], ["TKP", "TKP"]];
+  const W = 360, H = 290, cx = W / 2, cy = 148, R = 96, pt = (i, v) => { const a = -Math.PI / 2 + i * Math.PI / 3; return [cx + Math.cos(a) * R * v / 100, cy + Math.sin(a) * R * v / 100]; };
+  const poly = (o, st) => `<polygon points="${ax.map(([, k], i) => pt(i, (o && o[k]) || 0).join(",")).join(" ")}" ${st}/>`;
+  let g = [25, 50, 75, 100].map(l => `<polygon points="${ax.map((_, i) => pt(i, l).join(",")).join(" ")}" fill="none" stroke="#26262a"/>`).join("");
+  g += ax.map((_, i) => { const p = pt(i, 100); return `<line x1="${cx}" y1="${cy}" x2="${p[0]}" y2="${p[1]}" stroke="#26262a"/>`; }).join("");
+  const l50 = pt(0, 50); g += `<text x="${l50[0] + 4}" y="${l50[1] - 3}" fill="#5c5c64" font-size="10">50</text>`;
+  if (prev) g += poly(prev, `fill="none" stroke="#8b8b93" stroke-width="1.4" stroke-dasharray="4 4"`);
+  g += poly(cur, `fill="#ff5a2c" fill-opacity=".16" stroke="#ff5a2c" stroke-width="2" stroke-linejoin="round"`);
+  ax.forEach(([lbl, k], i) => {
+    const v = cur[k], p = pt(i, v || 0), q = pt(i, 128), anc = Math.abs(q[0] - cx) < 5 ? "middle" : q[0] > cx ? "start" : "end", dx = anc === "start" ? -16 : anc === "end" ? 16 : 0;
+    const low = (k === "TIU" || k === "TWK" || k === "TKP") && v != null && v < 60;
+    if (v != null) g += `<circle cx="${p[0]}" cy="${p[1]}" r="4" fill="#ff5a2c" stroke="#141416" stroke-width="2"/>`;
+    g += `<text x="${q[0] + dx}" y="${q[1] - 5}" text-anchor="${anc}" fill="#8b8b93" font-size="12">${lbl}</text><text x="${q[0] + dx}" y="${q[1] + 13}" text-anchor="${anc}" fill="${low ? "#ff6b6b" : "#f4f4f5"}" font-size="15" font-weight="600">${v == null ? "–" : v}${prev ? `<tspan fill="#5c5c64" font-size="11" font-weight="400"> (${prev[k] == null ? "–" : prev[k]})</tspan>` : ""}</text>`;
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" class="spider" role="img" aria-label="Spider diagram rapor mingguan">${g}</svg>`;
+}
+function rapotInsight(c, p) {
+  if (!c.n) return "Belum ada latihan tercatat di minggu ini. Kerjakan latihan harian atau isi skor booklet supaya rapornya terisi.";
+  const sec = ["TIU", "TWK", "TKP"].filter(k => c[k] != null).sort((a, b) => c[a] - c[b]), weak = sec[0], th = { TIU: 80 / 175, TWK: 65 / 150, TKP: 166 / 225 };
+  let m = p && p.n ? `Volume ${c.n >= p.n ? "naik" : "turun"} <b>${c.n >= p.n ? "+" : ""}${c.n - p.n} soal</b> dari minggu lalu. ` : `<b>${c.n} soal</b> dikerjakan minggu ini. `;
+  if (weak) m += `Akurasi terendah di <b>${weak}</b> (${c[weak]}%)${c[weak] < Math.round(th[weak] * 100) + 10 ? ", masih dekat ambang lolos. Prioritaskan minggu depan." : "."}`;
+  else m += "Akurasi per bagian muncul setelah minimal 10 soal per bagian.";
+  if (c.kons != null && c.kons < 70) m += ` Konsistensi baru <b>${c.kons}%</b>, jaga ritme sesi wajib.`;
+  return m;
+}
+function trendSVG(W) {
+  const weeks = []; for (let o = -7; o <= 0; o++) { const [a, b] = weekRange(o); if (b >= PLAN[0].d || o === 0) weeks.push({ o, a, b }); }
+  const recs = practiceRecs(), H = 230, pl = 36, pb = 24, pt0 = 18, x = i => pl + 14 + i * ((W - pl - 28) / Math.max(weeks.length - 1, 1)), y = v => pt0 + (H - pt0 - pb) * (1 - v / 100);
+  let g = [0, 25, 50, 75, 100].map(v => `<line x1="${pl}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="#1f1f23"/><text x="0" y="${y(v) + 4}" fill="#5c5c64" font-size="11">${v}%</text>`).join("");
+  weeks.forEach((w, i) => { const [, m, d] = w.a.split("-"); g += `<text x="${x(i)}" y="${H - 4}" fill="#5c5c64" font-size="11" text-anchor="middle">${+d} ${BULAN[+m - 1]}</text>`; });
+  let any = false;
+  ["TWK", "TIU", "TKP"].forEach(k => {
+    if (!trOn[k]) return;
+    const vals = weeks.map(w => { const a = agg(recs.filter(r => r.s === k && r.d >= w.a && r.d <= w.b), () => "x").x; return a && a.w >= 3 ? a.c / a.w * 100 : null; });
+    let seg = []; const segs = []; vals.forEach((v, i) => { if (v == null) { if (seg.length) segs.push(seg); seg = []; } else seg.push([x(i), y(v)]); }); if (seg.length) segs.push(seg);
+    segs.forEach(s => { any = true; g += s.length > 1 ? `<polyline points="${s.map(p => p.join(",")).join(" ")}" fill="none" stroke="${SEC_COL[k]}" stroke-width="2.2" stroke-linejoin="round"/>` : ""; s.forEach(p => g += `<circle cx="${p[0]}" cy="${p[1]}" r="3.5" fill="${SEC_COL[k]}" stroke="#141416" stroke-width="1.5"/>`); });
+    const li = vals.map((v, i) => v == null ? -1 : i).filter(i => i >= 0).pop();
+    if (li != null) g += `<text x="${x(li) + (li === vals.length - 1 ? -4 : 0)}" y="${y(vals[li]) - 9}" fill="#f4f4f5" font-size="12" font-weight="600" text-anchor="${li === vals.length - 1 ? "end" : "middle"}">${Math.round(vals[li])}%</text>`;
+  });
+  return { svg: `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${g}</svg>`, any, weeks };
+}
+function trendInsight() {
+  const recs = practiceRecs(), [a0] = weekRange(-3), [a1] = weekRange(0), out = [];
+  ["TIU", "TWK", "TKP"].forEach(k => {
+    const now = agg(recs.filter(r => r.s === k && r.d >= since(13)), () => "x").x, old = agg(recs.filter(r => r.s === k && r.d < since(13) && r.d >= since(41)), () => "x").x;
+    if (now && now.w >= 10) out.push({ k, now: Math.round(now.c / now.w * 100), old: old && old.w >= 10 ? Math.round(old.c / old.w * 100) : null });
+  });
+  if (!out.length) return "Tren muncul setelah kamu mengerjakan latihan harian atau mengisi skor booklet (minimal 10 soal per bagian).";
+  const low = out.slice().sort((a, b) => a.now - b.now)[0], up = out.filter(o => o.old != null).sort((a, b) => (b.now - b.old) - (a.now - a.old))[0];
+  return (up && up.now !== up.old ? `${up.k} ${up.now > up.old ? "naik" : "turun"} dari <b>${up.old}%</b> ke <b>${up.now}%</b> dalam 2 minggu terakhir. ` : "") + `Akurasi terendah saat ini: <b>${low.k} ${low.now}%</b>.`;
+}
+function renderLatihan() {
+  if (rpOff == null) { const c0 = weekStats(0), c1 = weekStats(-1); rpOff = c0 && c0.n ? 0 : c1 && c1.n ? -1 : 0; }
+  const box = $("trBox"), W = Math.max(Math.floor(box.clientWidth || box.parentElement.clientWidth - 52), 260), tr = trendSVG(W);
+  $("trChips").innerHTML = ["TWK", "TIU", "TKP"].map(k => `<button class="chip2 ${trOn[k] ? "" : "off"}" data-k="${k}"><i style="background:${SEC_COL[k]}"></i>${k}</button>`).join("");
+  $("trChips").querySelectorAll("button").forEach(b => b.onclick = () => { trOn[b.dataset.k] = !trOn[b.dataset.k]; renderLatihan(); });
+  box.innerHTML = tr.any || !practiceRecs().length ? `<div class="chartbox">${tr.svg}</div>` : `<div class="chartbox">${tr.svg}</div>`;
+  $("trIns").innerHTML = trendInsight();
+  const c = weekStats(rpOff) || weekStats(0), p = weekStats(rpOff - 1);
+  const [a, b] = weekRange(rpOff), wi = PLAN.length ? Math.floor((parse(a) - parse(weekKey(PLAN[0].d))) / 6048e5) + 1 : 1;
+  $("rpLbl").innerHTML = `<b>${fmt(a)} – ${fmt(b)}</b><small>Minggu ke-${Math.max(wi, 1)}${rpOff === 0 ? " · minggu ini" : ""}</small>`;
+  $("rpPrev").disabled = !weekStats(rpOff - 1); $("rpNext").disabled = rpOff >= 0;
+  $("rpSvg").innerHTML = c ? spiderSVG(c, p && p.n ? p : null) : "";
+  $("rpIns").innerHTML = c ? rapotInsight(c, p) : "–";
+  document.querySelectorAll("#akSeg button").forEach(x => x.classList.toggle("on", +x.dataset.r === akRange));
+  const recs = practiceRecs().filter(r => !akRange || r.d >= since(akRange)), m = agg(recs, r => r.s);
+  $("akList").innerHTML = ["TWK", "TIU", "TKP"].map(k => {
+    const x = m[k], v = x ? Math.round(x.c / x.w * 100) : null, wr = x ? Math.round(x.w - x.c) : 0;
+    return `<div class="akrow"><b>${k}</b><div class="akbar"><i style="width:${v || 0}%;background:${v != null && v < 60 ? "var(--red)" : SEC_COL[k]}"></i></div><div class="akv">${v == null ? "–" : v + "%"}<small>${x ? `${Math.round(x.w)} soal · ${k === "TKP" ? "poin " + Math.round(x.c * 5) + "/" + Math.round(x.w * 5) : wr + " salah"}` : "belum ada data"}</small></div></div>`;
+  }).join("");
+  const pr = prioList().filter(x => x.acc < .85).slice(0, 5);
+  $("smList").innerHTML = pr.length ? pr.map(x => `<div class="smrow"><span class="smtag ${x.s}">${x.s}</span><div class="smt"><b>${esc(BK_LBL[x.k] || x.k)}</b><small>${x.w} soal · ${x.wrong} salah · ${x.days} hari latihan</small></div><div class="smv ${x.acc < .6 ? "low" : ""}">${Math.round(x.acc * 100)}%<small>akurasi</small></div></div>`).join("") + `<p class="sub small" style="margin-top:6px">Topik ini otomatis lebih sering muncul di latihan booklet harian.</p>`
+    : `<div class="empty" style="min-height:160px"><div><b>${practiceRecs().length ? "Belum ada topik lemah" : "Data belum cukup"}</b><span class="sub">${practiceRecs().length ? "Semua sub-materi dengan minimal 10 soal punya akurasi di atas 85%." : "Daftar ini terisi otomatis setelah minimal 10 soal per sub-materi dalam 30 hari terakhir."}</span></div></div>`;
+}
+$("rpPrev").onclick = () => { rpOff--; renderLatihan(); };
+$("rpNext").onclick = () => { if (rpOff < 0) { rpOff++; renderLatihan(); } };
+document.querySelectorAll("#akSeg button").forEach(b => b.onclick = () => { akRange = +b.dataset.r; renderLatihan(); });
 
 /* ---------- tryout list ---------- */
 function renderTryList() {
@@ -547,7 +808,7 @@ $("btnExport").onclick = () => { const a = document.createElement("a"); a.href =
 $("btnImport").onclick = () => $("fileImport").click();
 $("fileImport").onchange = e => {
   const f = e.target.files[0]; if (!f) return; const r = new FileReader();
-  r.onload = () => { try { const x = JSON.parse(r.result); if (!x.done) throw 0; S = Object.assign({ done: {}, min: {}, mood: {}, tryouts: [], extra: {}, ans: {}, myrefs: [] }, x); save(); renderAll(); toast("Backup dipulihkan"); } catch (err) { toast("File backup tidak valid"); } };
+  r.onload = () => { try { const x = JSON.parse(r.result); if (!x.done) throw 0; S = Object.assign({ done: {}, min: {}, mood: {}, tryouts: [], extra: {}, ans: {}, myrefs: [], bk: {} }, x); BKC = RECC = null; save(); renderAll(); toast("Backup dipulihkan"); } catch (err) { toast("File backup tidak valid"); } };
   r.readAsText(f); e.target.value = "";
 };
 
@@ -625,6 +886,7 @@ function formHTML(p) {
     <div class="field"><label>Waktu belajar per hari kerja</label>${seg("minutes", [[60, "1 jam"], [90, "1,5 jam"], [120, "2 jam"], [150, "2,5 jam"], [180, "3 jam"]], p.minutes)}</div>
     <div class="field"><label>Weekend</label>${seg("weekend", [["libur", "Libur"], ["opsional", "Opsional (ganti bolos)"], ["aktif", "Tetap belajar"]], p.weekend)}</div>
     <div class="field"><label>Hari tryout mingguan</label>${seg("tryoutDay", HARI_TRY, p.tryoutDay)}</div>
+    <div class="field"><label>Link folder bank soal (opsional)</label><input name="drive" type="url" maxlength="400" value="${esc(p.drive || "")}" placeholder="https://drive.google.com/drive/folders/..."><span class="hint">Tombol "Buka folder" di latihan booklet harian membuka link ini.</span></div>
   </div>
   <div class="pf-step" data-step="2"><h3>Titik Awal &amp; Target</h3>
     <div class="field"><label>Skor tryout pertama (opsional)</label>
@@ -651,11 +913,12 @@ function readForm(form) {
     formasi: f("formasi").value, sudahSubmit: f("sudahSubmit").checked,
     startDate: f("startDate").value, skdDate: f("skdDate").value, minutes: +sv("minutes"), weekend: sv("weekend"), tryoutDay: +sv("tryoutDay"),
     firstTryout: ft.twk != null || ft.tiu != null || ft.tkp != null ? { twk: Math.min(ft.twk || 0, 150), tiu: Math.min(ft.tiu || 0, 175), tkp: Math.min(ft.tkp || 0, 225) } : null,
-    weak: sv("weak"), target: Math.min(Math.max(+f("target").value || 350, 100), 550)
+    drive: (f("drive").value || "").trim(), weak: sv("weak"), target: Math.min(Math.max(+f("target").value || 350, 100), 550)
   };
 }
 function checkForm(v, step) {
   if (step == null || step === 0) { if (!v.instansi) return "Pilih atau ketik instansi incaranmu."; if (!v.jabatan) return "Pilih atau ketik jabatan incaranmu."; }
+  if ((step == null || step === 1) && v.drive && !/^https?:\/\/\S+$/i.test(v.drive)) return "Link folder harus diawali https://";
   if (step == null || step === 1) { if (!v.startDate || !v.skdDate) return "Isi tanggal mulai dan tanggal SKD."; if (v.skdDate <= v.startDate) return "Tanggal SKD harus setelah tanggal mulai belajar."; const n = Math.round((parse(v.skdDate) - parse(v.startDate)) / 864e5); if (n < 7) return "Jarak mulai belajar ke SKD minimal 7 hari."; if (n > 400) return "Jarak ke SKD terlalu jauh (maks ~1 tahun)."; }
   return "";
 }
@@ -690,7 +953,7 @@ $("obNext").onclick = () => {
 $("obLogin").onclick = () => $("btnSync").click();
 
 /* Halaman Pengaturan */
-const PROF_KEYS = ["nama", "instansi", "jabatan", "lokasi", "formasi", "sudahSubmit", "startDate", "skdDate", "minutes", "weekend", "tryoutDay", "firstTryout", "weak", "target"];
+const PROF_KEYS = ["nama", "instansi", "jabatan", "lokasi", "formasi", "sudahSubmit", "startDate", "skdDate", "minutes", "weekend", "tryoutDay", "firstTryout", "weak", "target", "drive"];
 const SCHED_KEYS = ["startDate", "skdDate", "minutes", "weekend", "tryoutDay", "weak", "firstTryout", "sudahSubmit"];
 const same = (a, b, k) => JSON.stringify(a[k] ?? null) === JSON.stringify(b[k] ?? null);
 const PH_COL = { "1 Fondasi": "var(--purple)", "2 Penguatan": "var(--orange)", "3 Simulasi": "var(--yellow)", "4 Pemantapan": "var(--green)" };
@@ -786,15 +1049,16 @@ function rebuild() {
 }
 
 function renderAll() {
-  if (view === "ringkasan") { renderTop(); renderToday(); renderChart("chartMini", "insightMini", 250); renderHeat(); renderPelamarMini(); renderTime(); renderMood(); renderMile(); }
+  BKC = RECC = null;
+  if (view === "ringkasan") { renderTop(); renderStreak(); renderToday(); renderChart("chartMini", "insightMini", 250); renderHeat(); renderPelamarMini(); renderTime(); renderMood(); renderMile(); }
   else if (view === "harian") renderHarian();
   else if (view === "jadwal") { renderWeek(); renderPlan(); }
-  else if (view === "tryout") { renderChart("chartFull", "insightFull", 320); renderTryList(); }
+  else if (view === "tryout") { applyPTab(); if (pTab === "latihan") renderLatihan(); else { renderChart("chartFull", "insightFull", 320); renderTryList(); } }
   else if (view === "pelamar") renderPelamar();
   else if (view === "referensi") renderRefs();
   else if (view === "pengaturan") renderSettings();
 }
-let rsz, lastPP = perPage(); window.addEventListener("resize", () => { clearTimeout(rsz); rsz = setTimeout(() => { applySide(); if (view === "harian" && perPage() !== lastPP) { lastPP = perPage(); qPage = 0; renderQuiz(byDate[selDay]); } if (view === "ringkasan") renderChart("chartMini", "insightMini", 250); else if (view === "tryout") renderChart("chartFull", "insightFull", 320); }, 150); });
+let rsz, lastPP = perPage(); window.addEventListener("resize", () => { clearTimeout(rsz); rsz = setTimeout(() => { applySide(); if (view === "harian" && perPage() !== lastPP) { lastPP = perPage(); qPage = 0; renderQuiz(byDate[selDay]); } if (view === "ringkasan") renderChart("chartMini", "insightMini", 250); else if (view === "tryout") { if (pTab === "latihan") renderLatihan(); else renderChart("chartFull", "insightFull", 320); } }, 150); });
 route();
 if (!pelamar.loaded) loadPelamar();
 if (!S.profile) openOnboarding();
