@@ -71,6 +71,7 @@ async function start(u) {
     const merged = remote ? merge(local, remote) : local;
     window.SKD.replace(merged);
     ready = true;
+    window.SKD.onAuth && window.SKD.onAuth(u);
     await upload(merged);
     unsub = onSnapshot(ref, s => {
       if (!s.exists() || s.metadata.hasPendingWrites) return;
@@ -80,11 +81,11 @@ async function start(u) {
     }, e => { console.error(e); status("err", "Gagal sinkron"); });
     status("on", jam());
   } catch (e) {
-    console.error(e); ready = false;
+    console.error(e); ready = false; window.SKD.onAuth && window.SKD.onAuth(u);
     status("err", e.code === "permission-denied" ? "Akses ditolak (cek Rules)" : "Gagal sinkron");
   }
 }
-function stop() { ready = false; if (unsub) unsub(); unsub = null; ref = null; user = null; lastJson = ""; status("", ""); }
+function stop() { ready = false; if (unsub) unsub(); unsub = null; ref = null; user = null; lastJson = ""; status("", ""); window.SKD.onAuth && window.SKD.onAuth(null); }
 
 btn.onclick = async () => {
   if (user) {
@@ -97,7 +98,8 @@ btn.onclick = async () => {
   catch (e) {
     if (e.code === "auth/popup-blocked" || e.code === "auth/operation-not-supported-in-this-environment") return signInWithRedirect(auth, provider);
     if (e.code === "auth/unauthorized-domain") { status("err", "Domain belum diizinkan"); window.SKD.ask({ title: "Domain belum diizinkan", body: "Domain ini belum didaftarkan di Firebase → Authentication → Settings → Authorized domains.", ok: "Mengerti", cancel: null }); return; }
-    if (e.code !== "auth/popup-closed-by-user" && e.code !== "auth/cancelled-popup-request") { console.error(e); status("err", "Gagal masuk"); }
+    if (e.code !== "auth/popup-closed-by-user" && e.code !== "auth/cancelled-popup-request") { console.error(e); status("err", "Gagal masuk"); window.SKD.loginError && window.SKD.loginError("Gagal masuk. Coba lagi."); }
+    else window.SKD.loginError && window.SKD.loginError("Login belum selesai. Coba lagi.");
   }
 };
 

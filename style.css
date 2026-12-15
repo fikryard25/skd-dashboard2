@@ -546,3 +546,30 @@ body.side-mini .side nav a,body.side-mini .sbtn{justify-content:center;padding:1
 .qst{display:block;font-size:12.5px;color:var(--muted);margin-top:8px}.qst b{color:var(--green);font-weight:600}
 .bkhint{font-size:12px;color:var(--dim);line-height:1.5;margin-top:8px}
 .dlgin{width:100%;margin-top:12px;background:var(--card2);border:1px solid var(--line2);border-radius:12px;padding:10px 12px;font-size:14px;color:var(--text)}
+
+.bkrow select{appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%238b8b93' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 15px center;padding-right:40px}
+.bkrow select{padding-right:38px;background-position:right 12px center;background-repeat:no-repeat;cursor:pointer}.bkrow select:focus{border-color:var(--orange);outline:none}
+
+/* ---------- v12: onboarding login dulu ---------- */
+.ob .mbox{max-width:520px}
+.ob-pane{display:flex;flex-direction:column}
+#obWait,#obPaneLogin{align-items:center;text-align:center;padding:10px 4px}
+.ob-logo{width:56px;height:56px;border-radius:16px;background:var(--orange);display:grid;place-items:center;font-weight:600;font-size:28px;color:#fff;margin-bottom:18px}
+#obPaneLogin .ob-title{margin-bottom:10px!important}
+.ob-center{text-align:center;line-height:1.6}
+#obPaneLogin .gbtn{margin-top:26px}
+.ob-note{font-size:12.5px;color:var(--dim);margin-top:14px}
+#obLoginErr{margin-top:10px}
+.ob-who{display:flex;align-items:center;gap:12px;background:var(--card2);border:1px solid var(--line);border-radius:16px;padding:10px 14px}
+.ob-who img,.ob-who .av{width:34px;height:34px;border-radius:50%;flex:none;object-fit:cover}
+.ob-who .av{background:var(--purple);display:grid;place-items:center;font-weight:600;font-size:14px;color:#fff}
+.ob-whotx{flex:1;min-width:0}.ob-whotx b{display:block;font-size:14px;font-weight:500}.ob-whotx small{display:block;font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ob-ok{width:18px;height:18px;stroke:var(--green);stroke-width:2.2;flex:none}
+.ob-head{display:flex;justify-content:space-between;align-items:baseline;margin-top:22px}.ob-head b{font-size:16px;font-weight:500}.ob-head span{font-size:12.5px;color:var(--muted)}
+.ob-lbls{display:flex;justify-content:space-between;font-size:12px;color:var(--dim)}.ob-lbls span.on{color:var(--text)}
+.ob .pf-step h3{margin-top:22px}
+.ob #obErr{margin-top:12px}
+.ob .ob-next{width:100%;margin-top:24px;padding:14px 20px;border-radius:14px;font-size:15.5px;background:var(--orange);border-color:var(--orange);color:#fff;font-weight:500}
+.ob .ob-next:hover{background:#ff6d43}
+.ob-back{display:block;margin:14px auto 0;color:var(--muted);font-size:14px;padding:4px 10px}.ob-back:hover{color:var(--text)}
+.ob-back[hidden]{display:none}

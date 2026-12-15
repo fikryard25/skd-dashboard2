@@ -931,21 +931,30 @@ function checkForm(v, step) {
 }
 function applyProfile(v) {
   const first = !S.profile;
-  S.profile = Object.assign({}, v, { savedAt: Date.now() });
+  S.profile = Object.assign({}, v, { drive: (S.profile || {}).drive, savedAt: Date.now() });
   if (v.firstTryout && !S.tryouts.length) S.tryouts.push(Object.assign({ date: v.startDate <= TODAY ? v.startDate : TODAY }, v.firstTryout));
   rebuild(); selDay = focusDay(); save(); renderAll();
   toast(first ? `Jadwal ${PLAN.length} hari siap. Semangat${v.nama ? ", " + v.nama : ""}!` : "Pengaturan disimpan, jadwal dibuat ulang");
 }
 
-/* Onboarding: muncul sekali kalau profil belum ada. */
-let obStep = 0;
+/* Onboarding: wajib masuk Google dulu. Akun yang belum punya jadwal lanjut ke 3 langkah (Formasi, Jadwal, Target). */
+let obStep = 0, obUser = null, authKnown = false, obTimer = null;
 const OB = $("ob"), obForm = $("obForm");
-function openOnboarding() { mountForm(obForm, P); obStep = 0; showStep(); OB.classList.add("open"); }
+function obPane(id) { ["obWait", "obPaneLogin", "obPaneForm"].forEach(x => { $(x).style.display = x === id ? "" : "none"; }); OB.classList.add("open"); OB.querySelector(".mbox").scrollTop = 0; }
+function openOnboarding() {
+  if (!obUser) return obPane(authKnown ? "obPaneLogin" : "obWait");
+  const pr = Object.assign({}, P); if (!pr.nama && obUser.name) pr.nama = obUser.name;
+  mountForm(obForm, pr); obStep = 0;
+  $("obWho").innerHTML = `${obUser.photo ? `<img src="${esc(obUser.photo)}" alt="" referrerpolicy="no-referrer">` : `<span class="av">${esc((obUser.name || obUser.email || "?").charAt(0).toUpperCase())}</span>`}<div class="ob-whotx"><b>${esc(obUser.name || obUser.email)}</b><small>${esc(obUser.email)} · tersinkron</small></div><svg viewBox="0 0 24 24" class="ob-ok"><path d="M20 6L9 17l-5-5"/></svg>`;
+  obPane("obPaneForm"); showStep();
+}
 function closeOnboarding() { OB.classList.remove("open"); }
 function showStep() {
   obForm.querySelectorAll(".pf-step").forEach(x => x.classList.toggle("on", +x.dataset.step === obStep));
   $("obSteps").querySelectorAll("i").forEach((x, i) => x.classList.toggle("on", i <= obStep));
-  $("obBack").style.visibility = obStep ? "visible" : "hidden";
+  $("obLbls").querySelectorAll("span").forEach((x, i) => x.classList.toggle("on", i === obStep));
+  $("obStepTxt").textContent = `Langkah ${obStep + 1} dari 3`;
+  $("obBack").style.display = obStep ? "" : "none";
   $("obNext").textContent = obStep === 2 ? "Buat jadwalku" : "Lanjut";
   $("obErr").textContent = "";
   OB.querySelector(".mbox").scrollTop = 0;
@@ -957,7 +966,16 @@ $("obNext").onclick = () => {
   if (obStep < 2) { obStep++; showStep(); return; }
   closeOnboarding(); applyProfile(v);
 };
-$("obLogin").onclick = () => $("btnSync").click();
+$("obLogin").onclick = () => { $("obLoginErr").textContent = ""; $("btnSync").click(); };
+$("obLocal").onclick = closeOnboarding;
+/* Dipanggil sync.js setelah status login diketahui (dan data cloud sudah digabung). */
+window.SKD.onAuth = u => {
+  authKnown = true; clearTimeout(obTimer);
+  obUser = u ? { name: u.displayName || "", email: u.email || "", photo: u.photoURL || "" } : null;
+  if (!u) { $("obLocal").hidden = true; return openOnboarding(); }
+  if (S.profile) closeOnboarding(); else openOnboarding();
+};
+window.SKD.loginError = m => { $("obLoginErr").textContent = m; };
 
 /* Halaman Pengaturan */
 const PROF_KEYS = ["nama", "instansi", "jabatan", "lokasi", "formasi", "sudahSubmit", "startDate", "skdDate", "minutes", "weekend", "tryoutDay", "firstTryout", "weak", "target"];
@@ -1069,4 +1087,6 @@ let rsz, lastPP = perPage(); window.addEventListener("resize", () => { clearTime
 route();
 if (!pelamar.loaded) loadPelamar();
 if (!S.profile) openOnboarding();
+/* Kalau layanan login tidak termuat (mis. offline), tampilkan pesan; data lokal tetap bisa dibuka. */
+obTimer = setTimeout(() => { if (authKnown) return; authKnown = true; obPane("obPaneLogin"); $("obLoginErr").textContent = "Belum bisa terhubung ke Google. Periksa koneksi lalu coba lagi."; if (S.profile) $("obLocal").hidden = false; }, 8000);
 })();
