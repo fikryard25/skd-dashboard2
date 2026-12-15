@@ -319,8 +319,8 @@ function renderHarian() {
   if (selDay === TODAY) bkKeep(selDay);
   const ck = `<svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>`;
   $("dMain").className = "task main-task" + (S.done[selDay] ? " on" : "");
-  $("dMain").innerHTML = `<button class="cb ${S.done[selDay] ? "on" : ""}" id="mainCb" aria-label="Tandai selesai">${ck}</button><div class="tx"><span class="tag ${p.t}">${p.t}</span><span style="display:block">${esc(focusText(p))}</span><small>Kegiatan utama · ${S.min[selDay] ?? p.m} menit</small>${p.n ? `<small class="note">${esc(p.n)}</small>` : ""}${qst.n ? `<div class="qline"><small>Latihan: ${mixText(qst)}</small><button class="linkbtn" id="goQuiz" type="button">Kerjakan ›</button></div>` : ""}${bkHTML(selDay)}</div>`;
-  bindBk($("dMain"), renderAll);
+  $("dMain").innerHTML = `<button class="cb ${S.done[selDay] ? "on" : ""}" id="mainCb" aria-label="Tandai selesai">${ck}</button><div class="tx"><span class="tag ${p.t}">${p.t}</span><span style="display:block">${esc(focusText(p))}</span><small>Kegiatan utama · ${S.min[selDay] ?? p.m} menit</small>${p.n ? `<small class="note">${esc(p.n)}</small>` : ""}${qst.n ? `<div class="bk qbx"><div class="bkh"><span class="bkico qi"><svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></span><div class="bkt"><b>Latihan soal harian</b><small>${mixText(qst)}</small></div><button class="linkbtn" id="goQuiz" type="button">Kerjakan ›</button></div><div class="qprog"><i></i></div><small class="qst"></small></div>` : ""}${bkHTML(selDay)}</div>`;
+  bindBk($("dMain"), renderAll); updateQLine();
   if ($("goQuiz")) $("goQuiz").onclick = () => document.querySelector(".c-quiz").scrollIntoView({ behavior: "smooth", block: "start" });
   $("dMissed").innerHTML = selDay === TODAY ? missedHTML() : "";
   $("mainCb").onclick = () => { if (!S.done[selDay] && p.t === "Tryout") { S.done[selDay] = true; save(); renderAll(); openModal(selDay); } else toggle(selDay); };
@@ -341,7 +341,7 @@ function renderHarian() {
 }
 let qPage = 0, qDay = null;
 const perPage = () => window.innerWidth <= 720 ? 1 : 2;
-function updateQLine() { const q = document.querySelector("#dMain .qline small"); if (q) q.textContent = "Latihan: " + mixText(dayQStats(selDay)); }
+function updateQLine() { const b = document.querySelector("#dMain .qbx"); if (!b) return; const s = dayQStats(selDay), full = s.n && s.a >= s.n; b.classList.toggle("on", !!full); b.querySelector(".qprog i").style.width = (s.n ? s.a / s.n * 100 : 0) + "%"; b.querySelector(".qst").innerHTML = full ? `<b>${s.c}/${s.n}</b> benar · selesai` : `${s.a}/${s.n} dijawab${s.a ? ` · ${s.c} benar` : ""}`; }
 function renderQuiz(p) {
   const qz = quizFor(p.d), qs = dayQs(p.d), review = qs.filter(q => q.review);
   let a = 0, c = 0; qs.forEach(q => { const v = S.ans[q.id]; if (v != null) { a++; if (isCorrect(q, v)) c++; } });
@@ -446,7 +446,15 @@ const secOfKey = k => BK_ORDER.TIU.includes(k) ? "TIU" : BK_ORDER.TWK.includes(k
 const IC_BOOK = `<svg viewBox="0 0 24 24"><path d="M4 19.5V5a2 2 0 0 1 2-2h12v15H6.5A2.5 2.5 0 0 0 4 20.5 2.5 2.5 0 0 0 6.5 23H18"/><path d="M8 7h6M8 11h4"/></svg>`;
 const since = n => iso(new Date(parse(TODAY).getTime() - n * 864e5));
 function bkUnit(i) { const u = BKD.units[i]; if (!u) return null; const f = BKD.files[u[1]]; return { i, s: u[0], f: f.f, a: u[2], b: u[3], n: u[4], t: u[5], k: f.k }; }
-function bkLink() { const l = (S.profile && S.profile.drive) || ""; return /^https?:\/\//i.test(l) ? l : ""; }
+const bkLink = () => { const l = (S.profile && S.profile.drive) || ""; return /^https:\/\/(drive|docs)\.google\.com\//i.test(l) ? l : ""; };
+/* Link folder Drive disimpan di profil (localStorage + akun Google-mu), tidak ditulis di kode website. */
+async function askDrive() {
+  const ok = await ask({ title: "Link folder bank soal", body: `Tempel link folder Google Drive tempat booklet-mu. Cukup sekali, tersimpan di akunmu.<input id="driveIn" type="url" class="dlgin" placeholder="https://drive.google.com/drive/folders/..." value="${esc(bkLink())}">`, ok: "Simpan" });
+  if (!ok) return;
+  const v = ($("driveIn") || {}).value ? $("driveIn").value.trim() : "";
+  if (!/^https:\/\/(drive|docs)\.google\.com\/\S+$/i.test(v)) return toast("Link harus link Google Drive (https://drive.google.com/...)");
+  S.profile = Object.assign({}, S.profile, { drive: v, savedAt: Date.now() }); save(); renderAll(); toast("Link folder tersimpan. Klik Buka PDF.");
+}
 
 /* Semua hasil latihan (soal dashboard + skor booklet) dalam satu format: c = nilai benar, w = jumlah soal. */
 function practiceRecs() {
@@ -508,8 +516,8 @@ function bkResText(u, r) {
 function bkRowHTML(u, r) {
   const opts = BK_ORDER[u.s].map(k => `<option value="${k}" ${k === r.t ? "selected" : ""}>${BK_LBL[k]}</option>`).join("");
   return u.s === "TKP"
-    ? `<div class="bkrow"><input type="hidden" value="tkp" data-f="t"><input type="number" min="0" inputmode="numeric" placeholder="poin" value="${r.b ?? ""}" data-f="b"><span>poin dari</span><input type="number" min="1" inputmode="numeric" placeholder="soal" value="${r.n || ""}" data-f="n"><span>soal</span></div>`
-    : `<div class="bkrow"><select data-f="t" aria-label="Sub-materi">${opts}</select><input type="number" min="0" inputmode="numeric" placeholder="benar" value="${r.b ?? ""}" data-f="b"><span>/</span><input type="number" min="1" inputmode="numeric" placeholder="soal" value="${r.n || ""}" data-f="n"><button type="button" class="bkdel" aria-label="Hapus baris">×</button></div>`;
+    ? `<div class="bkrow"><input type="hidden" value="tkp" data-f="t"><input type="number" min="0" inputmode="numeric" placeholder="0" value="${r.b ?? ""}" data-f="b"><span>poin dari</span><input type="number" min="1" inputmode="numeric" placeholder="0" value="${r.n || ""}" data-f="n"><span>soal</span></div>`
+    : `<div class="bkrow"><select data-f="t" aria-label="Sub-materi">${opts}</select><input type="number" min="0" inputmode="numeric" placeholder="0" value="${r.b ?? ""}" data-f="b"><span>benar dari</span><input type="number" min="1" inputmode="numeric" placeholder="0" value="${r.n || ""}" data-f="n"><span>soal</span><button type="button" class="bkdel" aria-label="Hapus baris">×</button></div>`;
 }
 function bkHTML(d) {
   const ui = bkMap()[d]; if (ui == null) return "";
@@ -518,10 +526,10 @@ function bkHTML(d) {
   const rows = x.r && x.r.length ? x.r : [{ t: u.t, b: null, n: u.n || null }];
   return `<div class="bk ${saved ? "on" : ""}" data-d="${d}">
     <div class="bkh"><span class="bkico">${IC_BOOK}</span><div class="bkt"><b>Latihan booklet · ${esc(BK_LBL[u.t] || u.t)}</b><small>${meta}</small></div>
-    ${link ? `<a class="linkbtn" href="${esc(link)}" target="_blank" rel="noopener">Buka folder ›</a>` : `<a class="linkbtn" href="#pengaturan">Atur link folder ›</a>`}</div>
+    ${link ? `<a class="linkbtn" href="${esc(link)}" target="_blank" rel="noopener">Buka PDF ›</a>` : `<button type="button" class="linkbtn" data-bk="drive">Buka PDF ›</button>`}</div>
     ${saved ? `<div class="bkres"><span>${bkResText(u, x.r)}</span><button type="button" class="linkbtn" data-bk="edit">Ubah skor</button></div>`
-    : `<div class="bkform"><div class="bkrows">${rows.map(r => bkRowHTML(u, r)).join("")}</div><div class="bkerr"></div>
-      <div class="bkact">${u.s !== "TKP" ? `<button type="button" class="linkbtn" data-bk="split">+ Pecah per sub-materi</button>` : ""}<button type="button" class="linkbtn dim" data-bk="swap">Ganti booklet</button><button type="button" class="btn sm primary" data-bk="save">Simpan skor</button></div></div>`}
+    : `<div class="bkform"><div class="bkrows">${rows.map(r => bkRowHTML(u, r)).join("")}</div><p class="bkhint">${u.s === "TKP" ? `Tiap pilihan jawaban TKP bernilai 1–5 poin. Cocokkan jawabanmu dengan kunci${u.k ? ` di hal. ${u.k[0]}` : ""}, lalu jumlahkan poinnya${u.n ? ` (maksimal ${u.n * 5} untuk ${u.n} soal)` : " (maksimal 5 × jumlah soal)"}.` : `Cocokkan dengan kunci${u.k ? ` di hal. ${u.k[0]}` : ""}, lalu isi jumlah jawaban yang benar.`}</p><div class="bkerr"></div>
+      <div class="bkact">${u.s !== "TKP" ? `<button type="button" class="linkbtn" data-bk="split">+ Pecah per sub-materi</button>` : ""}<button type="button" class="linkbtn dim" data-bk="swap">Ganti booklet</button>${link ? `<button type="button" class="linkbtn dim" data-bk="drive">Ganti link folder</button>` : ""}<button type="button" class="btn sm primary" data-bk="save">Simpan skor</button></div></div>`}
   </div>`;
 }
 function bindBk(root, after) {
@@ -529,6 +537,7 @@ function bindBk(root, after) {
     const d = el.dataset.d, u = bkUnit(bkMap()[d]); if (!u) return;
     const btn = k => el.querySelector(`[data-bk=${k}]`);
     el.querySelectorAll(".bkdel").forEach(b => b.onclick = () => { if (el.querySelectorAll(".bkrow").length > 1) b.parentElement.remove(); });
+    el.querySelectorAll("[data-bk=drive]").forEach(b => b.onclick = askDrive);
     if (btn("edit")) btn("edit").onclick = () => { bkEdit.add(d); after(); };
     if (btn("split")) btn("split").onclick = () => { const used = [...el.querySelectorAll("select")].map(s => s.value), t = BK_ORDER[u.s].find(k => !used.includes(k)) || u.t; el.querySelector(".bkrows").insertAdjacentHTML("beforeend", bkRowHTML(u, { t })); bindBk(root, after); };
     if (btn("swap")) btn("swap").onclick = () => {
@@ -886,7 +895,6 @@ function formHTML(p) {
     <div class="field"><label>Waktu belajar per hari kerja</label>${seg("minutes", [[60, "1 jam"], [90, "1,5 jam"], [120, "2 jam"], [150, "2,5 jam"], [180, "3 jam"]], p.minutes)}</div>
     <div class="field"><label>Weekend</label>${seg("weekend", [["libur", "Libur"], ["opsional", "Opsional (ganti bolos)"], ["aktif", "Tetap belajar"]], p.weekend)}</div>
     <div class="field"><label>Hari tryout mingguan</label>${seg("tryoutDay", HARI_TRY, p.tryoutDay)}</div>
-    <div class="field"><label>Link folder bank soal (opsional)</label><input name="drive" type="url" maxlength="400" value="${esc(p.drive || "")}" placeholder="https://drive.google.com/drive/folders/..."><span class="hint">Tombol "Buka folder" di latihan booklet harian membuka link ini.</span></div>
   </div>
   <div class="pf-step" data-step="2"><h3>Titik Awal &amp; Target</h3>
     <div class="field"><label>Skor tryout pertama (opsional)</label>
@@ -913,12 +921,11 @@ function readForm(form) {
     formasi: f("formasi").value, sudahSubmit: f("sudahSubmit").checked,
     startDate: f("startDate").value, skdDate: f("skdDate").value, minutes: +sv("minutes"), weekend: sv("weekend"), tryoutDay: +sv("tryoutDay"),
     firstTryout: ft.twk != null || ft.tiu != null || ft.tkp != null ? { twk: Math.min(ft.twk || 0, 150), tiu: Math.min(ft.tiu || 0, 175), tkp: Math.min(ft.tkp || 0, 225) } : null,
-    drive: (f("drive").value || "").trim(), weak: sv("weak"), target: Math.min(Math.max(+f("target").value || 350, 100), 550)
+    weak: sv("weak"), target: Math.min(Math.max(+f("target").value || 350, 100), 550)
   };
 }
 function checkForm(v, step) {
   if (step == null || step === 0) { if (!v.instansi) return "Pilih atau ketik instansi incaranmu."; if (!v.jabatan) return "Pilih atau ketik jabatan incaranmu."; }
-  if ((step == null || step === 1) && v.drive && !/^https?:\/\/\S+$/i.test(v.drive)) return "Link folder harus diawali https://";
   if (step == null || step === 1) { if (!v.startDate || !v.skdDate) return "Isi tanggal mulai dan tanggal SKD."; if (v.skdDate <= v.startDate) return "Tanggal SKD harus setelah tanggal mulai belajar."; const n = Math.round((parse(v.skdDate) - parse(v.startDate)) / 864e5); if (n < 7) return "Jarak mulai belajar ke SKD minimal 7 hari."; if (n > 400) return "Jarak ke SKD terlalu jauh (maks ~1 tahun)."; }
   return "";
 }
@@ -953,7 +960,7 @@ $("obNext").onclick = () => {
 $("obLogin").onclick = () => $("btnSync").click();
 
 /* Halaman Pengaturan */
-const PROF_KEYS = ["nama", "instansi", "jabatan", "lokasi", "formasi", "sudahSubmit", "startDate", "skdDate", "minutes", "weekend", "tryoutDay", "firstTryout", "weak", "target", "drive"];
+const PROF_KEYS = ["nama", "instansi", "jabatan", "lokasi", "formasi", "sudahSubmit", "startDate", "skdDate", "minutes", "weekend", "tryoutDay", "firstTryout", "weak", "target"];
 const SCHED_KEYS = ["startDate", "skdDate", "minutes", "weekend", "tryoutDay", "weak", "firstTryout", "sudahSubmit"];
 const same = (a, b, k) => JSON.stringify(a[k] ?? null) === JSON.stringify(b[k] ?? null);
 const PH_COL = { "1 Fondasi": "var(--purple)", "2 Penguatan": "var(--orange)", "3 Simulasi": "var(--yellow)", "4 Pemantapan": "var(--green)" };

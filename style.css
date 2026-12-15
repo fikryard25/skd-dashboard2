@@ -539,3 +539,10 @@ body.side-mini .side nav a,body.side-mini .sbtn{justify-content:center;padding:1
 .smtag.TKP{background:rgba(255,90,44,.15);color:var(--orange2)}.smtag.TWK{background:rgba(185,176,255,.12);color:#d6d0ff}
 .smt{flex:1;min-width:0}.smt b{display:block;font-size:14px;font-weight:500}.smt small{font-size:12px;color:var(--dim)}
 .smv{text-align:right;font-size:15px;font-weight:600}.smv.low{color:var(--red)}.smv small{display:block;font-size:11px;color:var(--dim);font-weight:400}
+.qbx .bkico.qi{background:rgba(139,124,246,.14);color:var(--purple2)}
+.qbx #goQuiz{flex:none;white-space:nowrap}
+.qprog{height:6px;border-radius:99px;background:#2a2a2f;margin-top:12px;overflow:hidden}.qprog i{display:block;height:100%;width:0;background:var(--purple);border-radius:99px;transition:width .3s}
+.qbx.on .qprog i{background:var(--green)}
+.qst{display:block;font-size:12.5px;color:var(--muted);margin-top:8px}.qst b{color:var(--green);font-weight:600}
+.bkhint{font-size:12px;color:var(--dim);line-height:1.5;margin-top:8px}
+.dlgin{width:100%;margin-top:12px;background:var(--card2);border:1px solid var(--line2);border-radius:12px;padding:10px 12px;font-size:14px;color:var(--text)}
