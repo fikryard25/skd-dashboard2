@@ -573,3 +573,11 @@ body.side-mini .side nav a,body.side-mini .sbtn{justify-content:center;padding:1
 .ob .ob-next:hover{background:#ff6d43}
 .ob-back{display:block;margin:14px auto 0;color:var(--muted);font-size:14px;padding:4px 10px}.ob-back:hover{color:var(--text)}
 .ob-back[hidden]{display:none}
+
+/* v14: kartu statistik ringkas, angka di kanan */
+.stat,.stat-w{grid-column:span 4;min-height:0;flex-direction:row;align-items:center;justify-content:flex-start;gap:14px;padding:20px 22px}
+.stat .ico{flex:none}
+.stat .stx{flex:1;min-width:0}.stat .k{font-size:14.5px;margin-bottom:0}
+.ssub{display:block;font-size:12.5px;color:var(--dim);margin-top:3px}
+.stat .v{font-size:34px;white-space:nowrap;margin-left:auto}.stat .v small{font-size:15px}
+@media (max-width:720px){.stat,.stat-w{grid-column:span 12}.stat .v{font-size:30px}}

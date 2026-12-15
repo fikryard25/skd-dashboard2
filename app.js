@@ -126,10 +126,11 @@ function renderTop() {
   $("countdown").textContent = Math.max(days, 0);
   $("countdownLbl").textContent = days > 0 ? "hari lagi menuju SKD" : "SKD sudah dimulai, semangat!";
   const w = PLAN.filter(wajib), dn = w.filter(p => S.done[p.d]).length;
-  $("statDone").innerHTML = `${dn}<small>/${w.length}</small>`;
-  $("statBest").textContent = S.tryouts.length ? Math.max(...S.tryouts.map(total)) : "–";
+  $("statDone").innerHTML = `${dn}<small>/${w.length}</small>`; $("statDoneSub").textContent = `dari ${w.length} sesi wajib`;
+  const bt = S.tryouts.length ? S.tryouts.reduce((x, t) => total(t) > total(x) ? t : x) : null;
+  $("statBest").textContent = bt ? total(bt) : "–"; $("statBestSub").textContent = bt ? "tryout " + fmt(bt.date) : "belum ada tryout";
   const R = practiceRecs(), a = R.reduce((x, r) => x + r.w, 0), c = R.reduce((x, r) => x + r.c, 0);
-  $("statAcc").innerHTML = a ? `${Math.round(c / a * 100)}<small>% · ${nf(Math.round(a))} soal</small>` : "–";
+  $("statAcc").innerHTML = a ? `${Math.round(c / a * 100)}<small>%</small>` : "–"; $("statAccSub").textContent = a ? `${nf(Math.round(a))} soal` : "belum ada latihan";
 }
 function renderToday() {
   const d = focusDay(), p = byDate[d], s = dayQStats(d), ex = S.extra[d] || [];
@@ -446,15 +447,8 @@ const secOfKey = k => BK_ORDER.TIU.includes(k) ? "TIU" : BK_ORDER.TWK.includes(k
 const IC_BOOK = `<svg viewBox="0 0 24 24"><path d="M4 19.5V5a2 2 0 0 1 2-2h12v15H6.5A2.5 2.5 0 0 0 4 20.5 2.5 2.5 0 0 0 6.5 23H18"/><path d="M8 7h6M8 11h4"/></svg>`;
 const since = n => iso(new Date(parse(TODAY).getTime() - n * 864e5));
 function bkUnit(i) { const u = BKD.units[i]; if (!u) return null; const f = BKD.files[u[1]]; return { i, s: u[0], f: f.f, a: u[2], b: u[3], n: u[4], t: u[5], k: f.k }; }
-const bkLink = () => { const l = (S.profile && S.profile.drive) || ""; return /^https:\/\/(drive|docs)\.google\.com\//i.test(l) ? l : ""; };
-/* Link folder Drive disimpan di profil (localStorage + akun Google-mu), tidak ditulis di kode website. */
-async function askDrive() {
-  const ok = await ask({ title: "Link folder bank soal", body: `Tempel link folder Google Drive tempat booklet-mu. Cukup sekali, tersimpan di akunmu.<input id="driveIn" type="url" class="dlgin" placeholder="https://drive.google.com/drive/folders/..." value="${esc(bkLink())}">`, ok: "Simpan" });
-  if (!ok) return;
-  const v = ($("driveIn") || {}).value ? $("driveIn").value.trim() : "";
-  if (!/^https:\/\/(drive|docs)\.google\.com\/\S+$/i.test(v)) return toast("Link harus link Google Drive (https://drive.google.com/...)");
-  S.profile = Object.assign({}, S.profile, { drive: v, savedAt: Date.now() }); save(); renderAll(); toast("Link folder tersimpan. Klik Buka PDF.");
-}
+const BK_FOLDER = "https://drive.google.com/drive/folders/1gAbl4vxWP8E1P_48JNvBlKQJ9mVoKKwh";
+const bkLink = () => BK_FOLDER;
 
 /* Semua hasil latihan (soal dashboard + skor booklet) dalam satu format: c = nilai benar, w = jumlah soal. */
 function practiceRecs() {
@@ -526,10 +520,10 @@ function bkHTML(d) {
   const rows = x.r && x.r.length ? x.r : [{ t: u.t, b: null, n: u.n || null }];
   return `<div class="bk ${saved ? "on" : ""}" data-d="${d}">
     <div class="bkh"><span class="bkico">${IC_BOOK}</span><div class="bkt"><b>Latihan booklet · ${esc(BK_LBL[u.t] || u.t)}</b><small>${meta}</small></div>
-    ${link ? `<a class="linkbtn" href="${esc(link)}" target="_blank" rel="noopener">Buka PDF ›</a>` : `<button type="button" class="linkbtn" data-bk="drive">Buka PDF ›</button>`}</div>
+    <a class="linkbtn" href="${esc(link)}" target="_blank" rel="noopener">Buka PDF ›</a></div>
     ${saved ? `<div class="bkres"><span>${bkResText(u, x.r)}</span><button type="button" class="linkbtn" data-bk="edit">Ubah skor</button></div>`
     : `<div class="bkform"><div class="bkrows">${rows.map(r => bkRowHTML(u, r)).join("")}</div><p class="bkhint">${u.s === "TKP" ? `Tiap pilihan jawaban TKP bernilai 1–5 poin. Cocokkan jawabanmu dengan kunci${u.k ? ` di hal. ${u.k[0]}` : ""}, lalu jumlahkan poinnya${u.n ? ` (maksimal ${u.n * 5} untuk ${u.n} soal)` : " (maksimal 5 × jumlah soal)"}.` : `Cocokkan dengan kunci${u.k ? ` di hal. ${u.k[0]}` : ""}, lalu isi jumlah jawaban yang benar.`}</p><div class="bkerr"></div>
-      <div class="bkact">${u.s !== "TKP" ? `<button type="button" class="linkbtn" data-bk="split">+ Pecah per sub-materi</button>` : ""}<button type="button" class="linkbtn dim" data-bk="swap">Ganti booklet</button>${link ? `<button type="button" class="linkbtn dim" data-bk="drive">Ganti link folder</button>` : ""}<button type="button" class="btn sm primary" data-bk="save">Simpan skor</button></div></div>`}
+      <div class="bkact">${u.s !== "TKP" ? `<button type="button" class="linkbtn" data-bk="split">+ Pecah per sub-materi</button>` : ""}<button type="button" class="linkbtn dim" data-bk="swap">Ganti booklet</button><button type="button" class="btn sm primary" data-bk="save">Simpan skor</button></div></div>`}
   </div>`;
 }
 function bindBk(root, after) {
@@ -537,7 +531,6 @@ function bindBk(root, after) {
     const d = el.dataset.d, u = bkUnit(bkMap()[d]); if (!u) return;
     const btn = k => el.querySelector(`[data-bk=${k}]`);
     el.querySelectorAll(".bkdel").forEach(b => b.onclick = () => { if (el.querySelectorAll(".bkrow").length > 1) b.parentElement.remove(); });
-    el.querySelectorAll("[data-bk=drive]").forEach(b => b.onclick = askDrive);
     if (btn("edit")) btn("edit").onclick = () => { bkEdit.add(d); after(); };
     if (btn("split")) btn("split").onclick = () => { const used = [...el.querySelectorAll("select")].map(s => s.value), t = BK_ORDER[u.s].find(k => !used.includes(k)) || u.t; el.querySelector(".bkrows").insertAdjacentHTML("beforeend", bkRowHTML(u, { t })); bindBk(root, after); };
     if (btn("swap")) btn("swap").onclick = () => {
