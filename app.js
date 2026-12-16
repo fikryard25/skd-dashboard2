@@ -415,8 +415,32 @@ function renderWeek() {
   $("wkLabel").textContent = `${mon.getDate()} ${BULAN[mon.getMonth()]} – ${sun.getDate()} ${BULAN[sun.getMonth()]}`;
   $("week").innerHTML = h; $("week").querySelectorAll(".wd").forEach(x => { if (x.dataset.d) x.onclick = () => openDay(x.dataset.d); });
 }
-$("wkPrev").onclick = () => { wkOff--; renderWeek(); };
-$("wkNext").onclick = () => { wkOff++; renderWeek(); };
+/* Kalender sebulan: tombol ikon kalender mengganti kartu Minggu Ini ke tampilan bulan (gaya kotak sama). */
+let calMode = false, calMon = null;
+const BULAN_PANJANG = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+const calShort = p => p.t === "Belajar" ? ((p.f.match(/TIU|TWK|TKP/) || [""])[0] || "Bljr") : p.t === "Tryout" ? "TO" : p.t === "Istirahat" ? "Libur" : "Ops";
+function renderMonth() {
+  if (!calMon) { const f = parse(focusDay()); calMon = new Date(f.getFullYear(), f.getMonth(), 1); }
+  const first = new Date(calMon), start = new Date(first); start.setDate(1 - ((first.getDay() + 6) % 7));
+  const skd = P.skdDate; let h = "";
+  for (let i = 0; i < 42; i++) {
+    const d = new Date(start); d.setDate(start.getDate() + i);
+    if (i === 35 && d.getMonth() !== calMon.getMonth()) break;
+    const s = iso(d), p = byDate[s], out = d.getMonth() !== calMon.getMonth(), isSkd = s === skd;
+    const st = S.done[s] ? `<span class="mst">${FIRE("#ff5a2c")}</span>` : p && s < TODAY && wajib(p) ? `<span class="mst miss"></span>` : "";
+    h += `<div class="wd md ${s === TODAY ? "today" : ""} ${out ? "out" : ""} ${p || isSkd ? "" : "empty"}" data-d="${p ? s : ""}"><div class="n"><b>${d.getDate()}</b>${st}</div>${isSkd ? `<span class="tag skd">SKD</span>` : p ? `<span class="tag ${p.t}"><i class="tl">${p.t}</i><i class="ts">${calShort(p)}</i></span><p>${esc(p.t === "Istirahat" ? "Libur belajar" : focusText(p))}</p>` : ""}</div>`;
+  }
+  $("wkLabel").textContent = (innerWidth <= 720 ? BULAN[calMon.getMonth()] : BULAN_PANJANG[calMon.getMonth()]) + " " + calMon.getFullYear();
+  $("week").innerHTML = h; $("week").querySelectorAll(".wd").forEach(x => { if (x.dataset.d) x.onclick = () => openDay(x.dataset.d); });
+}
+function renderSched() {
+  $("week").classList.toggle("mcal", calMode); $("mHead").classList.toggle("on", calMode); $("wkCal").classList.toggle("on", calMode);
+  $("wkTitle").textContent = calMode ? "Kalender" : "Minggu Ini";
+  calMode ? renderMonth() : renderWeek();
+}
+$("wkPrev").onclick = () => { if (calMode) { calMon = new Date(calMon.getFullYear(), calMon.getMonth() - 1, 1); } else wkOff--; renderSched(); };
+$("wkNext").onclick = () => { if (calMode) { calMon = new Date(calMon.getFullYear(), calMon.getMonth() + 1, 1); } else wkOff++; renderSched(); };
+$("wkCal").onclick = () => { calMode = !calMode; calMon = null; renderSched(); };
 document.querySelectorAll("#filters button").forEach(b => b.onclick = () => { filter = b.dataset.f; document.querySelectorAll("#filters button").forEach(x => x.classList.toggle("on", x === b)); renderPlan(); });
 function renderPlan() {
   const names = { "1 Fondasi": "Fase 1 · Fondasi", "2 Penguatan": "Fase 2 · Penguatan", "3 Simulasi": "Fase 3 · Simulasi intens", "4 Pemantapan": "Fase 4 · Pemantapan" }, groups = {};
@@ -1070,7 +1094,7 @@ function renderAll() {
   BKC = RECC = null;
   if (view === "ringkasan") { renderTop(); renderStreak(); renderToday(); renderChart("chartMini", "insightMini", 250); renderHeat(); renderPelamarMini(); renderTime(); renderMood(); renderMile(); }
   else if (view === "harian") renderHarian();
-  else if (view === "jadwal") { renderWeek(); renderPlan(); }
+  else if (view === "jadwal") { renderSched(); renderPlan(); }
   else if (view === "tryout") { applyPTab(); if (pTab === "latihan") renderLatihan(); else { renderChart("chartFull", "insightFull", 320); renderTryList(); } }
   else if (view === "pelamar") renderPelamar();
   else if (view === "referensi") renderRefs();

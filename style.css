@@ -581,3 +581,38 @@ body.side-mini .side nav a,body.side-mini .sbtn{justify-content:center;padding:1
 .ssub{display:block;font-size:12.5px;color:var(--dim);margin-top:3px}
 .stat .v{font-size:34px;white-space:nowrap;margin-left:auto}.stat .v small{font-size:15px}
 @media (max-width:720px){.stat,.stat-w{grid-column:span 12}.stat .v{font-size:30px}}
+
+/* v15: judul kartu statistik tebal (#29) */
+.stat .k{color:var(--text);font-weight:500}
+
+/* v15: kalender sebulan (#30) */
+.calbtn{display:grid;place-items:center;padding-left:10px;padding-right:10px}
+.calbtn svg{width:16px;height:16px}
+.calbtn.on{border-color:var(--orange);color:var(--orange2);background:rgba(255,90,44,.08)}
+.mhead{display:none;grid-template-columns:repeat(7,1fr);gap:8px;margin-bottom:8px;font-size:12px;color:var(--muted);text-align:center}
+.mhead.on{display:grid}
+.wk.mcal{grid-template-columns:repeat(7,minmax(0,1fr));overflow:visible;padding-bottom:0}
+.wd.md{min-height:116px;padding:10px 9px;gap:6px;border-radius:16px}
+.wd.md .n{align-items:center}.wd.md .n b{font-size:17px}
+.wd.md .tag{align-self:flex-start;font-size:11.5px;padding:3px 9px}
+.wd.md p{-webkit-line-clamp:2;font-size:11.5px}
+.wd.md.today .n span:after{content:none}
+.wd.md.out{opacity:.32}
+.wd.md.empty{background:none;border-color:#1b1b1e;cursor:default}
+.wd.md.empty:hover{border-color:#1b1b1e}
+.mst svg{width:15px;height:15px;display:block}
+.mst.miss{width:8px;height:8px;border-radius:50%;background:var(--red);display:block}
+.tag.skd{background:var(--orange);color:#fff}
+@media (max-width:720px){
+  .mhead,.wk.mcal{gap:4px}
+  .wd.md{min-height:62px;padding:6px 4px;border-radius:10px;gap:4px}
+  .wd.md .n b{font-size:13px}
+  .wd.md p{display:none}
+  .wd.md .tag{font-size:9.5px;padding:2px 4px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;align-self:stretch;text-align:center}
+  .mst svg{width:11px;height:11px}.mst.miss{width:6px;height:6px}
+}
+.wd.md .tag i{font-style:normal}.wd.md .tag .ts{display:none}
+@media (max-width:720px){
+  .wd.md .tag .tl{display:none}.wd.md .tag .ts{display:inline}
+  #v-jadwal .chead{flex-wrap:wrap;gap:10px}
+}
