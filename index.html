@@ -146,9 +146,8 @@
   <section class="view" id="v-jadwal">
     <div class="grid">
       <div class="card c-full">
-        <div class="chead"><h2><span class="dots"></span><span id="wkTitle">Minggu Ini</span></h2>
+        <div class="chead"><h2><span class="dots"></span>Minggu Ini</h2>
           <div class="nav2"><button class="pill" id="wkPrev" aria-label="Sebelumnya">‹</button><span class="pill" id="wkLabel">–</span><button class="pill" id="wkNext" aria-label="Berikutnya">›</button><button class="pill calbtn" id="wkCal" aria-label="Kalender sebulan" title="Kalender sebulan"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></button></div></div>
-        <div class="mhead" id="mHead"><span>Sen</span><span>Sel</span><span>Rab</span><span>Kam</span><span>Jum</span><span>Sab</span><span>Min</span></div>
         <div class="wk" id="week"></div>
       </div>
       <div class="card c-full">
@@ -288,6 +287,17 @@
       <button class="btn primary ob-next" id="obNext" type="button">Lanjut</button>
       <button class="ob-back" id="obBack" type="button">‹ Kembali</button>
     </div>
+  </div>
+</div>
+<div class="modal" id="calModal" role="dialog" aria-label="Kalender">
+  <div class="mbox">
+    <div class="calhd">
+      <h2>Kalender</h2>
+      <div class="nav2"><button class="pill" id="calPrev" aria-label="Bulan sebelumnya">‹</button><span class="pill" id="calLabel">–</span><button class="pill" id="calNext" aria-label="Bulan berikutnya">›</button><button class="pill calx" id="calClose" aria-label="Tutup">×</button></div>
+    </div>
+    <div class="mhead"><span>Sen</span><span>Sel</span><span>Rab</span><span>Kam</span><span>Jum</span><span>Sab</span><span>Min</span></div>
+    <div class="wk mcal" id="calGrid"></div>
+    <div class="calleg"><span><i style="background:var(--purple)"></i>Belajar</span><span><i style="background:var(--orange)"></i>Tryout</span><span><i style="background:var(--green)"></i>Istirahat</span><span><i style="background:#5c5c64"></i>Opsional</span><span><i class="lfire"></i>Selesai</span><span><i style="background:var(--red);border-radius:50%"></i>Terlewat</span></div>
   </div>
 </div>
 <div class="modal" id="refModal">
