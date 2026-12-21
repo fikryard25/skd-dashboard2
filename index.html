@@ -164,6 +164,7 @@
     <div class="ptabs" id="pTabs" role="tablist">
       <button data-t="tryout" role="tab"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Tryout<small id="pTabTry">0</small></button>
       <button data-t="latihan" role="tab"><svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>Latihan<small id="pTabLat">0 soal</small></button>
+      <button data-t="riwayat" role="tab"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>Riwayat<small id="pTabRw">0</small></button>
     </div>
     <div class="grid" id="pTry">
       <div class="card c-full">
@@ -175,6 +176,21 @@
       <div class="card c-full">
         <div class="chead"><h2><span class="dots"></span>Riwayat Tryout</h2></div>
         <div id="tryList"></div>
+      </div>
+    </div>
+    <div class="grid" id="pRw">
+      <div class="card c-full">
+        <div class="rwbar">
+          <div class="qfilter" id="rwFilter"></div>
+          <div class="rwview"><button class="rwic" id="rwIc" aria-label="Pilih tampilan" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M3 5h18l-7 8v6l-4 2v-8L3 5z"/></svg><span class="dot"></span></button>
+            <div class="rwpop" id="rwPop" role="radiogroup" aria-label="Tampilan">
+              <h4>Tampilan</h4>
+              <button class="rwrd" data-v="day" role="radio"><span class="c"></span><span><b>Per tanggal</b><small>Soal dikelompokkan per hari</small></span></button>
+              <button class="rwrd" data-v="all" role="radio"><span class="c"></span><span><b>Gabung</b><small>Semua soal dalam satu daftar, terbaru di atas</small></span></button>
+            </div></div>
+        </div>
+        <div id="rwTopic"></div>
+        <div id="rwList"></div>
       </div>
     </div>
     <div class="grid" id="pLat">
