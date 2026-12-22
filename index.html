@@ -133,11 +133,9 @@
         <div id="dRefs" class="refs"></div>
       </div>
       <div class="card c-quiz">
-        <div class="chead" style="margin-bottom:6px"><h2><span class="dots"></span>Latihan Soal</h2></div>
-        <p class="sub">Kerjakan latihan ini setiap hari sebagai pemanasan</p>
-        <div class="qsum" id="qSum"></div>
-        <div class="qfilter" id="qFilter"></div>
-        <div id="quiz"></div>
+        <div class="qhead"><div><div class="chead" style="margin-bottom:6px"><h2><span class="dots"></span>Latihan Soal</h2></div>
+        <p class="sub" id="qCardSub">Kerjakan latihan ini setiap hari sebagai pemanasan</p></div>
+        <button class="btn primary qopen" id="qOpen" type="button">Kerjakan soal</button></div>
       </div>
     </div>
   </section>
@@ -305,11 +303,23 @@
     </div>
   </div>
 </div>
+<div class="modal" id="qModal" role="dialog" aria-label="Latihan Soal">
+  <div class="mbox">
+    <div class="qmhd">
+      <div class="qmt"><h2>Latihan Soal</h2><span class="sub" id="qmSub"></span></div>
+      <div class="qsw" id="qSw" title="Waktu mengerjakan hari ini"><span class="qdot"></span><span id="qT">00:00</span><button type="button" class="qpp" id="qPP" aria-label="Jeda"></button></div>
+      <button class="pill calnb" id="qClose" aria-label="Tutup"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="qsum" id="qSum"></div>
+    <div class="qfilter" id="qFilter"></div>
+    <div id="quiz"></div>
+  </div>
+</div>
 <div class="modal" id="calModal" role="dialog" aria-label="Kalender">
   <div class="mbox">
     <div class="calhd">
       <h2>Kalender</h2>
-      <div class="nav2"><button class="pill" id="calPrev" aria-label="Bulan sebelumnya">‹</button><span class="pill" id="calLabel">–</span><button class="pill" id="calNext" aria-label="Bulan berikutnya">›</button><button class="pill calx" id="calClose" aria-label="Tutup">×</button></div>
+      <div class="nav2"><button class="pill calnb" id="calPrev" aria-label="Bulan sebelumnya"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button><span class="pill" id="calLabel">–</span><button class="pill calnb" id="calNext" aria-label="Bulan berikutnya"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></button><button class="pill calnb" id="calClose" aria-label="Tutup"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     </div>
     <div class="mhead"><span>Sen</span><span>Sel</span><span>Rab</span><span>Kam</span><span>Jum</span><span>Sab</span><span>Min</span></div>
     <div class="wk mcal" id="calGrid"></div>

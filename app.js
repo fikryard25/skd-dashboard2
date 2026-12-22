@@ -17,13 +17,13 @@ const VIEWS = { ringkasan: ["Ringkasan", "Progres belajar SKD kamu sekilas"], ha
 let S = load(), BKC = null, RECC = null;
 function load() {
   let x = null; try { x = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
-  return Object.assign({ done: {}, min: {}, mood: {}, tryouts: [], extra: {}, ans: {}, myrefs: [], bk: {} }, x && x.done ? x : {});
+  return Object.assign({ done: {}, min: {}, mood: {}, tryouts: [], extra: {}, ans: {}, myrefs: [], bk: {}, qt: {} }, x && x.done ? x : {});
 }
 function save() { BKC = RECC = null; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} if (window.SKDSync) window.SKDSync.push(S); }
 /* Jembatan untuk sync.js (Firebase): baca state, ganti state dari cloud tanpa memicu upload ulang. */
 window.SKD = {
   get: () => S,
-  replace(x) { const had = JSON.stringify(S.profile || null); S = Object.assign({ done: {}, min: {}, mood: {}, tryouts: [], extra: {}, ans: {}, myrefs: [], bk: {} }, x); BKC = RECC = null; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} if (JSON.stringify(S.profile || null) !== had) { rebuild(); if (S.profile) closeOnboarding(); if (view === "pengaturan") renderSettings(); } renderAll(); },
+  replace(x) { const had = JSON.stringify(S.profile || null); S = Object.assign({ done: {}, min: {}, mood: {}, tryouts: [], extra: {}, ans: {}, myrefs: [], bk: {}, qt: {} }, x); BKC = RECC = null; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} if (JSON.stringify(S.profile || null) !== had) { rebuild(); if (S.profile) closeOnboarding(); if (view === "pengaturan") renderSettings(); } renderAll(); },
   toast: m => toast(m),
   ask: o => ask(o)
 };
@@ -322,7 +322,7 @@ function renderHarian() {
   $("dMain").className = "task main-task" + (S.done[selDay] ? " on" : "");
   $("dMain").innerHTML = `<button class="cb ${S.done[selDay] ? "on" : ""}" id="mainCb" aria-label="Tandai selesai">${ck}</button><div class="tx"><span class="tag ${p.t}">${p.t}</span><span style="display:block">${esc(focusText(p))}</span><small>Kegiatan utama · ${S.min[selDay] ?? p.m} menit</small>${p.n ? `<small class="note">${esc(p.n)}</small>` : ""}${qst.n ? `<div class="bk qbx"><div class="bkh"><span class="bkico qi"><svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></span><div class="bkt"><b>Latihan soal harian</b><small>${mixText(qst)}</small></div><span class="qlinks"><a class="linkbtn dim" href="#tryout/riwayat">Riwayat ›</a><button class="linkbtn" id="goQuiz" type="button">Kerjakan ›</button></span></div><div class="qprog"><i></i></div><small class="qst"></small></div>` : ""}${bkHTML(selDay)}</div>`;
   bindBk($("dMain"), renderAll); updateQLine();
-  if ($("goQuiz")) $("goQuiz").onclick = () => document.querySelector(".c-quiz").scrollIntoView({ behavior: "smooth", block: "start" });
+  if ($("goQuiz")) $("goQuiz").onclick = openQuiz;
   $("dMissed").innerHTML = selDay === TODAY ? missedHTML() : "";
   $("mainCb").onclick = () => { if (!S.done[selDay] && p.t === "Tryout") { S.done[selDay] = true; save(); renderAll(); openModal(selDay); } else toggle(selDay); };
   const ex = S.extra[selDay] || [];
@@ -359,8 +359,10 @@ function renderQuiz(p) {
   $("qSum").style.display = n ? "" : "none";
   $("qSum").innerHTML = n ? `<div class="plbl"><span>Progres latihan</span><b>${a}/${n} dijawab</b></div>
     <div class="pbar"><i style="width:${w(c)}%;background:var(--green)"></i><i style="width:${w(a - c)}%;background:var(--red)"></i></div>
-    <div class="qleg"><span><i style="background:var(--green)"></i>${c} benar</span><span><i style="background:var(--red)"></i>${a - c} salah</span><span><i style="background:#3a3a40"></i>${n - a} belum</span></div>
-    <div class="qtop"><span style="margin-right:4px">Topik</span>${qz.topics.map(t => `<span class="chip">${esc(t)}</span>`).join("")}${review.length ? `<span class="chip" style="background:rgba(255,107,107,.16);color:var(--red)">+${review.length} soal ulang</span>` : ""}</div>` : "";
+    <div class="qleg"><span><i style="background:var(--green)"></i>${c} benar</span><span><i style="background:var(--red)"></i>${a - c} salah</span><span><i style="background:#3a3a40"></i>${n - a} belum</span>${review.length ? `<span style="color:var(--red)">+${review.length} soal ulang</span>` : ""}<span class="qavg" id="qAvg"></span></div>` : "";
+  qAns = a; $("qmSub").textContent = `${fmtL(p.d).replace(/ \d{4}$/, "")} · ${n} soal`; updateSW();
+  $("qOpen").disabled = !n; $("qOpen").textContent = n && a === n ? "Lihat hasil" : "Kerjakan soal";
+  $("qCardSub").textContent = n ? "Kerjakan latihan ini setiap hari sebagai pemanasan" : "Tidak ada latihan untuk hari ini";
   const tabs = ["Semua", "TIU", "TWK", "TKP", "Belum dijawab", "Salah"];
   $("qFilter").innerHTML = n ? tabs.map(t => `<button class="${qFilter === t ? "on" : ""}">${t}</button>`).join("") : "";
   $("qFilter").querySelectorAll("button").forEach(b => b.onclick = () => { qFilter = b.textContent; qPage = 0; renderQuiz(p); });
@@ -375,13 +377,37 @@ function renderQuiz(p) {
     : `<div class="empty"><div><b>${n ? "Tidak ada soal di filter ini" : "Tidak ada latihan untuk hari ini"}</b><span class="sub">${n ? "Coba filter lain." : "Istirahat juga bagian dari strategi."}</span></div></div>`)
     + (a ? `<button class="btn qreset" id="qReset">Ulangi latihan hari ini</button>` : "");
   $("quiz").querySelectorAll(".q").forEach(el => el.querySelectorAll(".opt:not([disabled])").forEach(b => b.onclick = () => { S.ans[el.dataset.id] = +b.dataset.k; save(); renderQuiz(p); renderDayProg(); updateQLine(); }));
-  const go = d => { qPage += d; renderQuiz(p); $("qSum").scrollIntoView({ behavior: "smooth", block: "start" }); };
+  const go = d => { qPage += d; renderQuiz(p); document.querySelector("#qModal .mbox").scrollTo({ top: 0, behavior: "smooth" }); };
   if ($("qPrev")) { $("qPrev").onclick = () => go(-1); $("qNext").onclick = () => go(1); }
   if ($("qReset")) $("qReset").onclick = async () => { if (!await ask({ title: "Ulangi latihan hari ini?", body: "Semua jawaban latihan di tanggal ini akan dihapus supaya bisa dikerjakan dari awal.", ok: "Ulangi" })) return; qs.forEach(q => delete S.ans[q.id]); qPage = 0; save(); renderAll(); toast("Jawaban dihapus, silakan mulai lagi"); };
 }
 $("dTodayL").onclick = $("dTodayR").onclick = () => openDay(TODAY);
 $("dPrev").onclick = () => { const i = IDX[selDay]; if (i > 0) openDay(PLAN[i - 1].d); };
 $("dNext").onclick = () => { const i = IDX[selDay]; if (i < PLAN.length - 1) openDay(PLAN[i + 1].d); };
+
+/* Pop-up latihan soal + stopwatch (detik per tanggal disimpan di S.qt) */
+let qAns = 0, swDay = null, swStart = 0, swPaused = false, swTick = null;
+const QM = $("qModal");
+const swSec = () => (S.qt[swStart ? swDay : selDay] || 0) + (swStart ? (Date.now() - swStart) / 1000 : 0);
+const mmss = x => { x = Math.floor(x); const h = Math.floor(x / 3600), m = Math.floor(x % 3600 / 60), s = x % 60; return (h ? h + ":" + String(m).padStart(2, "0") : String(m).padStart(2, "0")) + ":" + String(s).padStart(2, "0"); };
+const IC_PAUSE = '<svg viewBox="0 0 24 24"><rect x="6.5" y="5" width="3.6" height="14" rx="1"/><rect x="13.9" y="5" width="3.6" height="14" rx="1"/></svg>', IC_PLAY = '<svg viewBox="0 0 24 24"><path d="M8 5.5v13a.8.8 0 0 0 1.2.7l10.4-6.5a.8.8 0 0 0 0-1.4L9.2 4.8A.8.8 0 0 0 8 5.5z"/></svg>';
+function updateSW() {
+  if (!$("qT")) return; const t = swSec();
+  $("qT").textContent = mmss(t); $("qSw").classList.toggle("paused", !swStart);
+  $("qPP").innerHTML = swStart ? IC_PAUSE : IC_PLAY; $("qPP").setAttribute("aria-label", swStart ? "Jeda" : "Lanjutkan");
+  if ($("qAvg")) $("qAvg").textContent = qAns && t >= 1 ? `± ${Math.round(t / qAns)} dtk/soal` : "";
+}
+function swCommit() { if (!swStart || !swDay) return; S.qt[swDay] = Math.round((S.qt[swDay] || 0) + (Date.now() - swStart) / 1000); swStart = Date.now(); save(); }
+function swRun() { if (swStart || swPaused || !QM.classList.contains("open") || document.hidden) return; swDay = selDay; swStart = Date.now(); clearInterval(swTick); swTick = setInterval(() => { updateSW(); if (Date.now() - swStart > 15000) swCommit(); }, 1000); updateSW(); }
+function swStop() { swCommit(); swStart = 0; clearInterval(swTick); updateSW(); }
+function openQuiz() { if (!dayQs(selDay).length) return; swPaused = false; QM.classList.add("open"); document.querySelector("#qModal .mbox").scrollTop = 0; swRun(); }
+function closeQuiz() { if (!QM.classList.contains("open")) return; swStop(); QM.classList.remove("open"); }
+$("qOpen").onclick = openQuiz; $("qClose").onclick = closeQuiz;
+QM.onclick = e => { if (e.target === QM) closeQuiz(); };
+$("qPP").onclick = () => { if (swStart) { swPaused = true; swStop(); } else { swPaused = false; swRun(); } };
+document.addEventListener("visibilitychange", () => { if (document.hidden) swStop(); else swRun(); });
+window.addEventListener("pagehide", swCommit);
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeQuiz(); });
 
 /* Pop-up tambah / ubah kegiatan */
 let actIdx = null;
@@ -908,7 +934,7 @@ $("btnExport").onclick = () => { const a = document.createElement("a"); a.href =
 $("btnImport").onclick = () => $("fileImport").click();
 $("fileImport").onchange = e => {
   const f = e.target.files[0]; if (!f) return; const r = new FileReader();
-  r.onload = () => { try { const x = JSON.parse(r.result); if (!x.done) throw 0; S = Object.assign({ done: {}, min: {}, mood: {}, tryouts: [], extra: {}, ans: {}, myrefs: [], bk: {} }, x); BKC = RECC = null; save(); renderAll(); toast("Backup dipulihkan"); } catch (err) { toast("File backup tidak valid"); } };
+  r.onload = () => { try { const x = JSON.parse(r.result); if (!x.done) throw 0; S = Object.assign({ done: {}, min: {}, mood: {}, tryouts: [], extra: {}, ans: {}, myrefs: [], bk: {}, qt: {} }, x); BKC = RECC = null; save(); renderAll(); toast("Backup dipulihkan"); } catch (err) { toast("File backup tidak valid"); } };
   r.readAsText(f); e.target.value = "";
 };
 
