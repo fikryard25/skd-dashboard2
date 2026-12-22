@@ -356,12 +356,14 @@ function renderQuiz(p) {
   const qz = quizFor(p.d), qs = dayQs(p.d), review = qs.filter(q => q.review);
   let a = 0, c = 0; qs.forEach(q => { const v = S.ans[q.id]; if (v != null) { a++; if (isCorrect(q, v)) c++; } });
   const n = qs.length, w = x => n ? x / n * 100 : 0;
-  $("qSum").style.display = n ? "" : "none";
-  $("qSum").innerHTML = n ? `<div class="plbl"><span>Progres latihan</span><b>${a}/${n} dijawab</b></div>
-    <div class="pbar"><i style="width:${w(c)}%;background:var(--green)"></i><i style="width:${w(a - c)}%;background:var(--red)"></i></div>
-    <div class="qleg"><span><i style="background:var(--green)"></i>${c} benar</span><span><i style="background:var(--red)"></i>${a - c} salah</span><span><i style="background:#3a3a40"></i>${n - a} belum</span>${review.length ? `<span style="color:var(--red)">+${review.length} soal ulang</span>` : ""}<span class="qavg" id="qAvg"></span></div>` : "";
-  qAns = a; $("qmSub").textContent = `${fmtL(p.d).replace(/ \d{4}$/, "")} · ${n} soal`; updateSW();
-  $("qOpen").disabled = !n; $("qOpen").textContent = n && a === n ? "Lihat hasil" : "Kerjakan soal";
+  const bar = `<i style="width:${w(c)}%;background:var(--green)"></i><i style="width:${w(a - c)}%;background:var(--red)"></i>`;
+  $("qmBar").innerHTML = $("qMiniBar").innerHTML = bar;
+  $("qmCnt").textContent = `${a}/${n} dijawab`;
+  $("qMiniT").innerHTML = `${a}/${n}<span class="qmx"> dijawab</span>`;
+  qAns = a; qDone = n > 0 && a === n;
+  $("qmSub").textContent = `${fmtL(p.d).replace(/ \d{4}$/, "")} · ${n} soal${review.length ? ` · +${review.length} soal ulang` : ""}`;
+  if (qDone && swStart) swStop(); updateSW();
+  $("qOpen").disabled = !n; $("qOpen").textContent = qDone ? "Lihat hasil" : "Kerjakan soal";
   $("qCardSub").textContent = n ? "Kerjakan latihan ini setiap hari sebagai pemanasan" : "Tidak ada latihan untuk hari ini";
   const tabs = ["Semua", "TIU", "TWK", "TKP", "Belum dijawab", "Salah"];
   $("qFilter").innerHTML = n ? tabs.map(t => `<button class="${qFilter === t ? "on" : ""}">${t}</button>`).join("") : "";
@@ -379,26 +381,26 @@ function renderQuiz(p) {
   $("quiz").querySelectorAll(".q").forEach(el => el.querySelectorAll(".opt:not([disabled])").forEach(b => b.onclick = () => { S.ans[el.dataset.id] = +b.dataset.k; save(); renderQuiz(p); renderDayProg(); updateQLine(); }));
   const go = d => { qPage += d; renderQuiz(p); document.querySelector("#qModal .mbox").scrollTo({ top: 0, behavior: "smooth" }); };
   if ($("qPrev")) { $("qPrev").onclick = () => go(-1); $("qNext").onclick = () => go(1); }
-  if ($("qReset")) $("qReset").onclick = async () => { if (!await ask({ title: "Ulangi latihan hari ini?", body: "Semua jawaban latihan di tanggal ini akan dihapus supaya bisa dikerjakan dari awal.", ok: "Ulangi" })) return; qs.forEach(q => delete S.ans[q.id]); qPage = 0; save(); renderAll(); toast("Jawaban dihapus, silakan mulai lagi"); };
+  if ($("qReset")) $("qReset").onclick = async () => { if (!await ask({ title: "Ulangi latihan hari ini?", body: "Semua jawaban latihan di tanggal ini akan dihapus supaya bisa dikerjakan dari awal.", ok: "Ulangi" })) return; qs.forEach(q => delete S.ans[q.id]); if (swStart) { clearInterval(swTick); swStart = 0; } delete S.qt[p.d]; qPage = 0; save(); renderAll(); toast("Jawaban dihapus, silakan mulai lagi"); };
 }
 $("dTodayL").onclick = $("dTodayR").onclick = () => openDay(TODAY);
 $("dPrev").onclick = () => { const i = IDX[selDay]; if (i > 0) openDay(PLAN[i - 1].d); };
 $("dNext").onclick = () => { const i = IDX[selDay]; if (i < PLAN.length - 1) openDay(PLAN[i + 1].d); };
 
 /* Pop-up latihan soal + stopwatch (detik per tanggal disimpan di S.qt) */
-let qAns = 0, swDay = null, swStart = 0, swPaused = false, swTick = null;
+let qAns = 0, qDone = false, swDay = null, swStart = 0, swPaused = false, swTick = null;
 const QM = $("qModal");
 const swSec = () => (S.qt[swStart ? swDay : selDay] || 0) + (swStart ? (Date.now() - swStart) / 1000 : 0);
 const mmss = x => { x = Math.floor(x); const h = Math.floor(x / 3600), m = Math.floor(x % 3600 / 60), s = x % 60; return (h ? h + ":" + String(m).padStart(2, "0") : String(m).padStart(2, "0")) + ":" + String(s).padStart(2, "0"); };
 const IC_PAUSE = '<svg viewBox="0 0 24 24"><rect x="6.5" y="5" width="3.6" height="14" rx="1"/><rect x="13.9" y="5" width="3.6" height="14" rx="1"/></svg>', IC_PLAY = '<svg viewBox="0 0 24 24"><path d="M8 5.5v13a.8.8 0 0 0 1.2.7l10.4-6.5a.8.8 0 0 0 0-1.4L9.2 4.8A.8.8 0 0 0 8 5.5z"/></svg>';
 function updateSW() {
   if (!$("qT")) return; const t = swSec();
-  $("qT").textContent = mmss(t); $("qSw").classList.toggle("paused", !swStart);
-  $("qPP").innerHTML = swStart ? IC_PAUSE : IC_PLAY; $("qPP").setAttribute("aria-label", swStart ? "Jeda" : "Lanjutkan");
-  if ($("qAvg")) $("qAvg").textContent = qAns && t >= 1 ? `± ${Math.round(t / qAns)} dtk/soal` : "";
+  $("qT").textContent = mmss(t); $("qSw").classList.toggle("paused", !swStart); $("qSw").classList.toggle("done", qDone);
+  $("qSw").title = qDone ? "Waktu mengerjakan (selesai)" : "Waktu mengerjakan hari ini";
+  $("qPP").hidden = qDone; $("qPP").innerHTML = swStart ? IC_PAUSE : IC_PLAY; $("qPP").setAttribute("aria-label", swStart ? "Jeda" : "Lanjutkan");
 }
 function swCommit() { if (!swStart || !swDay) return; S.qt[swDay] = Math.round((S.qt[swDay] || 0) + (Date.now() - swStart) / 1000); swStart = Date.now(); save(); }
-function swRun() { if (swStart || swPaused || !QM.classList.contains("open") || document.hidden) return; swDay = selDay; swStart = Date.now(); clearInterval(swTick); swTick = setInterval(() => { updateSW(); if (Date.now() - swStart > 15000) swCommit(); }, 1000); updateSW(); }
+function swRun() { if (swStart || qDone || swPaused || !QM.classList.contains("open") || document.hidden) return; swDay = selDay; swStart = Date.now(); clearInterval(swTick); swTick = setInterval(() => { updateSW(); if (Date.now() - swStart > 15000) swCommit(); }, 1000); updateSW(); }
 function swStop() { swCommit(); swStart = 0; clearInterval(swTick); updateSW(); }
 function openQuiz() { if (!dayQs(selDay).length) return; swPaused = false; QM.classList.add("open"); document.querySelector("#qModal .mbox").scrollTop = 0; swRun(); }
 function closeQuiz() { if (!QM.classList.contains("open")) return; swStop(); QM.classList.remove("open"); }
