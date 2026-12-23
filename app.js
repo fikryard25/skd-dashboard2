@@ -17,13 +17,13 @@ const VIEWS = { ringkasan: ["Ringkasan", "Progres belajar SKD kamu sekilas"], ha
 let S = load(), BKC = null, RECC = null;
 function load() {
   let x = null; try { x = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
-  return Object.assign({ done: {}, min: {}, mood: {}, tryouts: [], extra: {}, ans: {}, myrefs: [], bk: {}, qt: {} }, x && x.done ? x : {});
+  return Object.assign({ done: {}, min: {}, mood: {}, tryouts: [], extra: {}, ans: {}, myrefs: [], bk: {}, qt: {}, rs: {} }, x && x.done ? x : {});
 }
 function save() { BKC = RECC = null; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} if (window.SKDSync) window.SKDSync.push(S); }
 /* Jembatan untuk sync.js (Firebase): baca state, ganti state dari cloud tanpa memicu upload ulang. */
 window.SKD = {
   get: () => S,
-  replace(x) { const had = JSON.stringify(S.profile || null); S = Object.assign({ done: {}, min: {}, mood: {}, tryouts: [], extra: {}, ans: {}, myrefs: [], bk: {}, qt: {} }, x); BKC = RECC = null; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} if (JSON.stringify(S.profile || null) !== had) { rebuild(); if (S.profile) closeOnboarding(); if (view === "pengaturan") renderSettings(); } renderAll(); },
+  replace(x) { const had = JSON.stringify(S.profile || null); S = Object.assign({ done: {}, min: {}, mood: {}, tryouts: [], extra: {}, ans: {}, myrefs: [], bk: {}, qt: {}, rs: {} }, x); BKC = RECC = null; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} if (JSON.stringify(S.profile || null) !== had) { rebuild(); if (S.profile) closeOnboarding(); if (view === "pengaturan") renderSettings(); } renderAll(); },
   toast: m => toast(m),
   ask: o => ask(o)
 };
@@ -647,6 +647,59 @@ function streakInfo() {
   return { cur, best, lifeUsed: wk === weekKey(TODAY) && life };
 }
 const FIRE = c => `<svg viewBox="0 0 24 24"><path d="M12 2c1 4 5 6 5 11a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5 0 2 1 3 2 3 0-3-1-6 1-9.5z" fill="${c}" stroke="none"/></svg>`;
+/* Tukar hari istirahat: S.rs = { tanggalIstirahat: tanggalTukar | "" } (kosong = sesi dilewati) */
+const hariL = d => HARI_L[parse(d).getDay()];
+function applyRest() {
+  if (!S.rs) S.rs = {};
+  const last = PLAN.length ? PLAN[PLAN.length - 1].d : "";
+  Object.keys(S.rs).sort().forEach(r => {
+    const a = byDate[r], o = S.rs[r];
+    if (!a || r === last || a.t === "Tryout" || a.t === "Istirahat" || a.sw) return;
+    if (o) {
+      const b = byDate[o];
+      if (!b || o === last || b.t !== "Istirahat" || b.rs !== undefined || b.sw || weekKey(o) !== weekKey(r)) return;
+      ["f", "t", "m", "n"].forEach(k => { const x = a[k]; a[k] = b[k]; b[k] = x; });
+      a.f = `Istirahat · ditukar dengan ${hariL(o)}`; a.n = null; b.n = b.n || `Pindahan dari ${hariL(r)}`;
+      a.rs = o; b.sw = r;
+    } else { a.f = "Istirahat (pilihan sendiri)"; a.t = "Istirahat"; a.m = 0; a.n = null; a.rs = ""; }
+  });
+}
+let rmAct = null;
+function restDialog(d) {
+  const p = byDate[d], last = PLAN.length ? PLAN[PLAN.length - 1].d : "";
+  if (!p || d < TODAY || S.done[d]) return;
+  const show = (t, msg, opts, ok, act) => {
+    $("rmT").textContent = t; $("rmP").textContent = msg; $("rmOpts").innerHTML = opts || "";
+    $("rmOk").textContent = ok; $("rmNo").hidden = !act; rmAct = act; $("restModal").classList.add("open");
+    $("rmOpts").querySelectorAll(".rmop").forEach(b => b.onclick = () => { $("rmOpts").querySelectorAll(".rmop").forEach(x => x.classList.toggle("on", x === b)); rmSw(b.dataset.d, d); });
+  };
+  const pairOf = p.rs !== undefined ? d : p.sw;
+  if (pairOf !== undefined && pairOf !== null && (p.rs !== undefined || p.sw)) {
+    const o = S.rs[pairOf];
+    if (o && S.done[o] || S.done[pairOf]) return;
+    return show(`Batalkan istirahat ${hariL(pairOf)}?`, o ? `${hariL(pairOf)} kembali jadi hari belajar dan ${hariL(o)} jadi hari istirahat lagi.` : `${hariL(pairOf)} kembali jadi hari belajar sesuai jadwal.`, "", "Ya, batalkan", () => { delete S.rs[pairOf]; });
+  }
+  if (p.t === "Istirahat") return;
+  if (p.t === "Tryout" || d === last) return show(`${hariL(d)} tidak bisa dijadikan istirahat`, d === last ? "H-1 SKD sudah hari tenang dan tidak bisa ditukar." : "Hari tryout dipertahankan supaya jadwal simulasi tidak bergeser.", "", "Mengerti", null);
+  const wk = weekKey(d), days = PLAN.filter(x => weekKey(x.d) === wk && x.d !== last);
+  const used = days.filter(x => x.t === "Istirahat").length;
+  const swaps = days.filter(x => x.t === "Istirahat" && x.rs === undefined && x.d > TODAY && x.d !== d && !S.done[x.d]);
+  const nm = d === TODAY ? "hari ini" : hariL(d);
+  if (used < 2) return show(`Istirahat ${nm}?`, `Jatah istirahatmu minggu ini masih ${2 - used} hari. Sesi ${hariL(d)} (${p.f}) akan dilewati. Streak tetap aman.`, "", "Ya, istirahat", () => { S.rs[d] = ""; });
+  if (!swaps.length) return show("Jatah istirahat sudah habis", "Kedua hari istirahat minggu ini sudah terpakai dan tidak ada yang bisa ditukar lagi.", "", "Mengerti", null);
+  const opts = `<div class="rmlb">Tukar dengan</div><div class="rmops">${swaps.map((x, i) => `<button type="button" class="rmop ${i ? "" : "on"}" data-d="${x.d}">${hariL(x.d)}</button>`).join("")}</div><div class="rmsw" id="rmSw"></div><div class="rmins">Sesi belajar ${hariL(d)} pindah ke hari yang kamu pilih. Streak tetap aman.</div>`;
+  show(`Istirahat ${nm}?`, `Jatah istirahatmu minggu ini sudah terpakai 2 hari. Pilih hari istirahat yang ditukar dengan ${hariL(d)}.`, opts, "Ya, istirahat", () => { S.rs[d] = $("rmOpts").querySelector(".rmop.on").dataset.d; });
+  rmSw(swaps[0].d, d);
+}
+function rmSw(o, d) {
+  const p = byDate[d];
+  $("rmSw").innerHTML = `<div><b>${hariL(d)}</b>Istirahat</div><svg viewBox="0 0 24 24"><path d="M7 7h11l-3-3M17 17H6l3 3"/></svg><div style="text-align:right"><b>${hariL(o)}</b>${esc(p.f)}${p.m ? ` · ${p.m} mnt` : ""}</div>`;
+}
+$("rmNo").onclick = () => $("restModal").classList.remove("open");
+$("restModal").onclick = e => { if (e.target === $("restModal")) $("restModal").classList.remove("open"); };
+$("rmOk").onclick = () => { const f = rmAct; $("restModal").classList.remove("open"); if (f) { f(); save(); rebuild(); renderAll(); } };
+$("stkWeek").onclick = e => { const el = e.target.closest(".sday[data-d]"); if (el) restDialog(el.dataset.d); };
+
 function renderStreak() {
   const s = streakInfo(), mon = parse(weekKey(TODAY)), D = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"];
   $("stkNum").textContent = s.cur; $("stkBest").textContent = "Rekor " + Math.max(s.best, s.cur);
@@ -656,7 +709,7 @@ function renderStreak() {
     if (S.done[d]) { cls = "on"; ic = FIRE("#ff5a2c"); }
     else if (p && p.t === "Istirahat") { cls = "rest"; ic = `<svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>`; }
     else if (p && d < TODAY && wajib(p)) cls = "miss";
-    return `<div class="sday"><div class="sfl ${cls} ${d === TODAY ? "t" : ""}">${ic}</div><span class="${d === TODAY ? "now" : ""}">${n}</span></div>`;
+    return `<div class="sday" data-d="${d}"><div class="sfl ${cls} ${d === TODAY ? "t" : ""}">${ic}</div><span class="${d === TODAY ? "now" : ""}">${n}</span></div>`;
   }).join("");
   $("stkMsg").textContent = S.done[TODAY] ? "Hari ini sudah tercatat. Sampai besok!" : byDate[TODAY] && byDate[TODAY].t === "Istirahat" ? "Hari istirahat, streak tetap aman." : "Tandai selesai hari ini untuk jaga streak." + (s.lifeUsed ? " Nyawa cadangan minggu ini sudah terpakai." : "");
 }
@@ -936,7 +989,7 @@ $("btnExport").onclick = () => { const a = document.createElement("a"); a.href =
 $("btnImport").onclick = () => $("fileImport").click();
 $("fileImport").onchange = e => {
   const f = e.target.files[0]; if (!f) return; const r = new FileReader();
-  r.onload = () => { try { const x = JSON.parse(r.result); if (!x.done) throw 0; S = Object.assign({ done: {}, min: {}, mood: {}, tryouts: [], extra: {}, ans: {}, myrefs: [], bk: {}, qt: {} }, x); BKC = RECC = null; save(); renderAll(); toast("Backup dipulihkan"); } catch (err) { toast("File backup tidak valid"); } };
+  r.onload = () => { try { const x = JSON.parse(r.result); if (!x.done) throw 0; S = Object.assign({ done: {}, min: {}, mood: {}, tryouts: [], extra: {}, ans: {}, myrefs: [], bk: {}, qt: {}, rs: {} }, x); BKC = RECC = null; save(); renderAll(); toast("Backup dipulihkan"); } catch (err) { toast("File backup tidak valid"); } };
   r.readAsText(f); e.target.value = "";
 };
 
@@ -1170,6 +1223,7 @@ function rebuild() {
   PLAN = r.plan; P = Object.assign({}, r.profile, { weak: (S.profile && S.profile.weak) || "auto" }); WEAK = r.weak; FM = r.formasi;
   byDate = Object.fromEntries(PLAN.map(p => [p.d, p])); IDX = Object.fromEntries(PLAN.map((p, i) => [p.d, i]));
   SKD = parse(P.skdDate); TARGET = +P.target || 350; quizCache = {};
+  applyRest();
   SKDQuiz.setPlan(PLAN, WEAK);
   if (typeof selDay !== "undefined" && !byDate[selDay]) selDay = focusDay();
   MILES = [

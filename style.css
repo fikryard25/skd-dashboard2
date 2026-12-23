@@ -692,3 +692,22 @@ body.side-mini .side nav a,body.side-mini .sbtn{justify-content:center;padding:1
 @media (max-width:720px){.qmt .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px}}
 @media (max-width:720px){.qhead>div:first-child{flex:none;min-width:0}.qhead .chead{margin:0!important}}
 @media (max-width:380px){.qhead{gap:8px}.qhead .chead h2{font-size:15px}.qopen{padding:9px 11px;font-size:12.5px}.qmini{min-width:34px}}
+
+/* v21 · #36 tukar hari istirahat */
+.sday[data-d]{cursor:pointer}
+.rmbox{max-width:420px;width:100%;padding:24px}
+.rmic{width:46px;height:46px;border-radius:14px;background:rgba(139,124,246,.15);display:grid;place-items:center;margin-bottom:14px}
+.rmic svg{width:22px;height:22px;fill:var(--purple);stroke:none}
+.rmbox h3{margin:0 0 6px;font-size:19px;font-weight:600}
+.rmp{margin:0;font-size:13.5px;color:var(--muted);line-height:1.55}
+.rmlb{font-size:12px;color:var(--muted);margin:16px 0 8px}
+.rmops{display:flex;gap:8px}
+.rmop{flex:1;border:1px solid var(--line2,#323237);border-radius:14px;padding:10px;font:inherit;font-size:13px;background:none;color:var(--text);cursor:pointer}
+.rmop.on{border-color:var(--purple);background:rgba(139,124,246,.12)}
+.rmsw{display:flex;align-items:center;gap:10px;margin-top:12px;background:var(--card2);border:1px solid var(--line);border-radius:18px;padding:12px;font-size:12.5px;color:var(--muted)}
+.rmsw>div{flex:1;min-width:0}.rmsw b{display:block;color:var(--text);font-size:14px;font-weight:600;margin-bottom:2px}
+.rmsw svg{width:18px;height:18px;flex:none;fill:none;stroke:var(--muted);stroke-width:2}
+.rmins{border:1px dashed var(--line2,#3a3a40);border-radius:14px;padding:10px 12px;font-size:12.5px;color:var(--muted);margin-top:12px}
+.rmbt{display:flex;gap:8px;margin-top:18px}.rmbt .btn{flex:1;justify-content:center;padding:12px}
+.rmbt .btn[hidden]{display:none}
+#rmOk{background:var(--orange);border-color:var(--orange);color:#fff;font-weight:600}
