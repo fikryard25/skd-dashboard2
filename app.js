@@ -632,7 +632,7 @@ function bindBk(root, after) {
 const bkDone = d => { const x = S.bk && S.bk[d]; return !!(x && x.r && x.r.length); };
 
 /* ---------- streak ---------- */
-const weekKey = d => { const x = parse(d); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return iso(x); };
+function weekKey(d) { const x = parse(d); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return iso(x); }
 /* +1 tiap hari yang ditandai selesai. Hari istirahat/opsional yang kosong tidak memutus. 1 nyawa cadangan per minggu untuk sesi wajib yang terlewat. Hari ini belum dihitung sampai ditandai. */
 function streakInfo() {
   let cur = 0, best = 0, wk = null, life = false;
@@ -648,7 +648,7 @@ function streakInfo() {
 }
 const FIRE = c => `<svg viewBox="0 0 24 24"><path d="M12 2c1 4 5 6 5 11a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5 0 2 1 3 2 3 0-3-1-6 1-9.5z" fill="${c}" stroke="none"/></svg>`;
 /* Tukar hari istirahat: S.rs = { tanggalIstirahat: tanggalTukar | "" } (kosong = sesi dilewati) */
-const hariL = d => HARI_L[parse(d).getDay()];
+function hariL(d) { return HARI_L[parse(d).getDay()]; }
 function applyRest() {
   if (!S.rs) S.rs = {};
   const last = PLAN.length ? PLAN[PLAN.length - 1].d : "";
