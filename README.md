@@ -1,6 +1,6 @@
 # mySKD · Dashboard Belajar SKD CPNS 2026
 
-Dashboard pribadi untuk persiapan Seleksi Kompetensi Dasar (SKD) CPNS: jadwal belajar sampai hari ujian, latihan soal harian, latihan dari booklet PDF, catatan tryout, analisis progres, dan data pelamar CPNS.
+Dashboard untuk rekan-rekan dalam membantu persiapan Seleksi Kompetensi Dasar (SKD) CPNS: jadwal belajar sampai hari ujian, latihan soal harian, latihan dari booklet PDF, catatan tryout, analisis progres, dan data pelamar CPNS.
 
 Live: **[skd-dashboard2.vercel.app](https://skd-dashboard2.vercel.app)**
 
