@@ -45,6 +45,7 @@ function merge(a, b) {
   const rs = new Map(); [...(b.myrefs || []), ...(a.myrefs || [])].forEach(r => { const o = rs.get(r.id); if (!o || (r.at || 0) > (o.at || 0)) rs.set(r.id, r); });
   out.myrefs = [...rs.values()].sort((x, y) => (y.at || 0) - (x.at || 0));
   out.bk = { ...(b.bk || {}) }; Object.entries(a.bk || {}).forEach(([d, x]) => { const o = out.bk[d]; if (!o || (x.at || 0) >= (o.at || 0)) out.bk[d] = x; });
+  out.tiu = { ...(b.tiu || {}) }; Object.entries(a.tiu || {}).forEach(([k, x]) => { if (!out.tiu[k] || (x && x.at || 0) >= (out.tiu[k].at || 0)) out.tiu[k] = x; });
   out.rs = Object.assign({}, b.rs || {}, a.rs || {});
   out.qt = { ...(b.qt || {}) }; Object.entries(a.qt || {}).forEach(([d, x]) => { out.qt[d] = Math.max(out.qt[d] || 0, x || 0); });
   const pa = a.profile, pb = b.profile;

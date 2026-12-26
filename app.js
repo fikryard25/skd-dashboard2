@@ -11,19 +11,19 @@ const BULAN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "O
 const BULAN_L = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
 const CAT_COL = { TIU: "var(--purple)", TWK: "var(--purple2)", TKP: "var(--orange)", Tryout: "var(--green)", Tambahan: "var(--yellow)", Lainnya: "#4a4a52" };
 const MOODS = [["😣", "Capek"], ["😕", "Kurang"], ["😐", "Biasa"], ["🙂", "Oke"], ["😃", "Semangat"]];
-const VIEWS = { ringkasan: ["Ringkasan", "Progres belajar SKD kamu sekilas"], harian: ["Belajar Harian", "Kegiatan, latihan soal, dan referensi per tanggal"], jadwal: ["Jadwal", "Rencana belajar sampai SKD"], tryout: ["Progres Skor", "Tryout untuk posisimu, latihan untuk arah perbaikan"], pelamar: ["Pelamar CPNS", "Jumlah pelamar dan submit CPNS 2026 per instansi"], referensi: ["Referensi", "Tempat latihan dan bahan belajar"], pengaturan: ["Pengaturan", "Profil, formasi incaran, dan jadwal belajar"] };
+const VIEWS = { ringkasan: ["Ringkasan", "Progres belajar SKD kamu sekilas"], harian: ["Belajar Harian", "Kegiatan, latihan soal, dan referensi per tanggal"], jadwal: ["Jadwal", "Rencana belajar sampai SKD"], tryout: ["Progres Skor", "Tryout untuk posisimu, latihan untuk arah perbaikan"], tiu: ["Latihan TIU", "Paket 35 soal seperti SKD asli · tidak masuk target harian"], pelamar: ["Pelamar CPNS", "Jumlah pelamar dan submit CPNS 2026 per instansi"], referensi: ["Referensi", "Tempat latihan dan bahan belajar"], pengaturan: ["Pengaturan", "Profil, formasi incaran, dan jadwal belajar"] };
 
 /* ---------- state ---------- */
 let S = load(), BKC = null, RECC = null;
 function load() {
   let x = null; try { x = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
-  return Object.assign({ done: {}, min: {}, mood: {}, tryouts: [], extra: {}, ans: {}, myrefs: [], bk: {}, qt: {}, rs: {} }, x && x.done ? x : {});
+  return Object.assign({ done: {}, min: {}, mood: {}, tryouts: [], extra: {}, ans: {}, myrefs: [], bk: {}, qt: {}, rs: {}, tiu: {} }, x && x.done ? x : {});
 }
 function save() { BKC = RECC = null; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} if (window.SKDSync) window.SKDSync.push(S); }
 /* Jembatan untuk sync.js (Firebase): baca state, ganti state dari cloud tanpa memicu upload ulang. */
 window.SKD = {
   get: () => S,
-  replace(x) { const had = JSON.stringify(S.profile || null); S = Object.assign({ done: {}, min: {}, mood: {}, tryouts: [], extra: {}, ans: {}, myrefs: [], bk: {}, qt: {}, rs: {} }, x); BKC = RECC = null; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} if (JSON.stringify(S.profile || null) !== had) { rebuild(); if (S.profile) closeOnboarding(); if (view === "pengaturan") renderSettings(); } renderAll(); },
+  replace(x) { const had = JSON.stringify(S.profile || null); S = Object.assign({ done: {}, min: {}, mood: {}, tryouts: [], extra: {}, ans: {}, myrefs: [], bk: {}, qt: {}, rs: {}, tiu: {} }, x); BKC = RECC = null; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} if (JSON.stringify(S.profile || null) !== had) { rebuild(); if (S.profile) closeOnboarding(); if (view === "pengaturan") renderSettings(); } renderAll(); },
   toast: m => toast(m),
   ask: o => ask(o)
 };
@@ -97,13 +97,14 @@ function route() {
   view = VIEWS[h[0]] ? h[0] : "ringkasan";
   if (view === "harian" && h[1] && byDate[h[1]]) selDay = h[1];
   if (view === "tryout") setPTab(h[1] === "latihan" || h[1] === "riwayat" ? h[1] : "tryout");
+  if (view !== "tiu" && typeof tiuStop === "function") tiuStop();
   document.querySelectorAll(".view").forEach(v => v.classList.toggle("on", v.id === "v-" + view));
   document.querySelectorAll("#nav a, #bottomNav a").forEach(a => a.classList.toggle("on", a.dataset.v === view));
   $("viewTitle").textContent = VIEWS[view][0]; $("viewSub").textContent = VIEWS[view][1];
   renderAll(); window.scrollTo(0, 0);
   if (view === "pelamar" && !pelamar.loaded) loadPelamar();
 }
-$("bottomNav").innerHTML = $("nav").innerHTML;
+$("bottomNav").innerHTML = $("nav").innerHTML; document.querySelectorAll("#bottomNav a").forEach(a => a.setAttribute("aria-label", a.textContent.trim()));
 /* Sidebar bisa diperkecil (ikon saja). Pilihan disimpan di perangkat ini; tanpa pilihan, layar ≤1280px otomatis kecil. */
 const SIDE_KEY = "skd-side";
 function applySide() {
@@ -989,7 +990,7 @@ $("btnExport").onclick = () => { const a = document.createElement("a"); a.href =
 $("btnImport").onclick = () => $("fileImport").click();
 $("fileImport").onchange = e => {
   const f = e.target.files[0]; if (!f) return; const r = new FileReader();
-  r.onload = () => { try { const x = JSON.parse(r.result); if (!x.done) throw 0; S = Object.assign({ done: {}, min: {}, mood: {}, tryouts: [], extra: {}, ans: {}, myrefs: [], bk: {}, qt: {}, rs: {} }, x); BKC = RECC = null; save(); renderAll(); toast("Backup dipulihkan"); } catch (err) { toast("File backup tidak valid"); } };
+  r.onload = () => { try { const x = JSON.parse(r.result); if (!x.done) throw 0; S = Object.assign({ done: {}, min: {}, mood: {}, tryouts: [], extra: {}, ans: {}, myrefs: [], bk: {}, qt: {}, rs: {}, tiu: {} }, x); BKC = RECC = null; save(); renderAll(); toast("Backup dipulihkan"); } catch (err) { toast("File backup tidak valid"); } };
   r.readAsText(f); e.target.value = "";
 };
 
@@ -1246,12 +1247,163 @@ function rebuild() {
   if (view && VIEWS[view]) { $("viewSub").textContent = VIEWS[view][1]; }
 }
 
+/* ---------- Latihan TIU: paket 35 soal, timer, kunci & pembahasan di akhir ---------- */
+const TB = window.SKDTiu || { paket: [], total: 0, menit: 35 };
+const TV = { mode: "list", pid: null, i: 0, f: "Semua", sure: 0 };
+let tStart = 0, tTick = null;
+const tPk = id => TB.paket.find(p => p.id === id);
+const tSt = id => (S.tiu || (S.tiu = {}))[id] || (S.tiu[id] = { ans: {}, rg: [], el: 0, st: "", at: 0 });
+const tLim = () => (TB.menit || 35) * 60;
+const tEl = id => { const st = tSt(id); return st.el + (tStart && TV.pid === id ? (Date.now() - tStart) / 1000 : 0); };
+const tPass = () => (FM && FM.pass && FM.pass.tiu) || 80;
+function tiuFig(F, w) {
+  w = w || 56; let g = "";
+  const fill = f => f ? 'fill="currentColor"' : 'fill="none"';
+  (F || []).forEach(p => {
+    const [t] = p;
+    if (t === "arr") g += `<g transform="rotate(${p[1]} 30 30)"><path d="M30 47V15M21 24l9-10 9 10" fill="none"/></g>`;
+    else if (t === "tri") { const s = p[3] || 1, r = 17 * s; g += `<g transform="rotate(${p[1]} 30 30)"><polygon points="30,${30 - r} ${30 + r * .95},${30 + r * .8} ${30 - r * .95},${30 + r * .8}" ${fill(p[2])}/></g>`; }
+    else if (t === "sq") { const h = 15 * (p[2] || 1); g += `<rect x="${30 - h}" y="${30 - h}" width="${2 * h}" height="${2 * h}" rx="${h > 8 ? 2 : 1}" ${fill(p[1])}/>`; }
+    else if (t === "ci") g += `<circle cx="30" cy="30" r="${16 * (p[2] || 1)}" ${fill(p[1])}/>`;
+    else if (t === "poly") { const n = p[1], pts = []; for (let k = 0; k < n; k++) { const an = -Math.PI / 2 + k * 2 * Math.PI / n; pts.push((30 + 17 * Math.cos(an)).toFixed(1) + "," + (30 + 17 * Math.sin(an)).toFixed(1)); } g += `<polygon points="${pts.join(" ")}" ${fill(p[2])}/>`; }
+    else if (t === "dots") {
+      const P = { 1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]], 4: [[-1, -1], [1, -1], [-1, 1], [1, 1]], 5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], 6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]], 7: [[-1, -1], [1, -1], [-1, 0], [0, 0], [1, 0], [-1, 1], [1, 1]] }[p[1]] || [];
+      g += `<rect x="12" y="12" width="36" height="36" rx="6" fill="none" stroke-opacity=".35"/>` + P.map(([x, y]) => `<circle cx="${30 + x * 11}" cy="${30 + y * 11}" r="3.6" fill="currentColor" stroke="none"/>`).join("");
+    }
+    else if (t === "F") g += `<g transform="translate(30 30) scale(${p[2] ? -1 : 1} ${p[3] ? -1 : 1}) rotate(${p[1]}) translate(-30 -30)"><polygon points="22,13 40,13 40,19.5 28.5,19.5 28.5,27 36,27 36,33 28.5,33 28.5,47 22,47" fill="currentColor" stroke="none"/></g>`;
+  });
+  return `<svg class="tfig" viewBox="0 0 60 60" width="${w}" height="${w}" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${g}</svg>`;
+}
+const tQText = q => esc(q.q).replace(/\n/g, "<br>");
+function tFigRow(q) {
+  if (!q.fig) return "";
+  const r = q.fig.row, box = F => `<span class="tfb">${F ? tiuFig(F) : '<b class="tqm">?</b>'}</span>`;
+  let h;
+  if (q.fig.ana) h = `${box(r[0])}<span class="tsep">:</span>${box(r[1])}<span class="tsep">=</span>${box(r[2])}<span class="tsep">:</span>${box(r[3])}`;
+  else h = r.map(box).join("");
+  if (q.fig.mirror) h += `<span class="tmir ${q.fig.mirror === "bawah" ? "b" : ""}" title="cermin"></span>`;
+  return `<div class="tfrow ${q.fig.mirror === "bawah" ? "col" : ""}">${h}</div>`;
+}
+const tOpt = (q, j) => Array.isArray(q.o[j]) ? tiuFig(q.o[j], 50) : esc(q.o[j]);
+function tiuRun() {
+  if (tStart || view !== "tiu" || TV.mode !== "exam" || document.hidden) return;
+  tStart = Date.now(); clearInterval(tTick);
+  tTick = setInterval(() => {
+    const left = tLim() - tEl(TV.pid);
+    if ($("tTime")) $("tTime").textContent = mmss(Math.max(0, left));
+    if ($("tTimer")) $("tTimer").classList.toggle("low", left < 300);
+    if (left <= 0) { tiuFinish(); return; }
+    if (Date.now() - tStart > 10000) tiuCommit();
+  }, 1000);
+}
+function tiuCommit() { if (!tStart || !TV.pid) return; const st = tSt(TV.pid); st.el = Math.min(tLim(), st.el + (Date.now() - tStart) / 1000); st.at = Date.now(); tStart = Date.now(); save(); }
+function tiuStop() { tiuCommit(); tStart = 0; clearInterval(tTick); }
+document.addEventListener("visibilitychange", () => { if (document.hidden) tiuStop(); else tiuRun(); });
+window.addEventListener("pagehide", tiuCommit);
+function tiuStart(id) {
+  const st = tSt(id);
+  if (st.st !== "run") { st.ans = {}; st.rg = []; st.el = 0; st.st = "run"; st.at = Date.now(); save(); }
+  Object.assign(TV, { mode: "exam", pid: id, i: 0, sure: 0 });
+  const un = tPk(id).qs.findIndex((q, i) => st.ans[i] == null); if (un > 0) TV.i = un;
+  renderTiu(); window.scrollTo(0, 0);
+}
+function tiuFinish() {
+  const id = TV.pid, pk = tPk(id), st = tSt(id); tiuStop();
+  const b = pk.qs.filter((q, i) => st.ans[i] === q.a).length;
+  st.res = { b, n: pk.qs.length, dur: Math.round(Math.min(tLim(), st.el)), at: Date.now(), ans: Object.assign({}, st.ans), rg: st.rg.slice() };
+  st.st = "done"; st.at = Date.now(); save();
+  Object.assign(TV, { mode: "res", f: "Semua" }); renderTiu(); window.scrollTo(0, 0);
+}
+function tiuList() {
+  const cards = [];
+  for (let k = 0; k < Math.max(TB.total, TB.paket.length); k++) {
+    const pk = TB.paket[k];
+    if (!pk) { cards.push(`<div class="tpk off"><b>Paket ${k + 1}</b><div class="tsc">–</div><span class="tbad">Segera hadir</span><small>35 soal · ${TB.menit} menit</small><span class="tgo g">Belum tersedia</span></div>`); continue; }
+    const st = (S.tiu || {})[pk.id], r = st && st.res, run = st && st.st === "run";
+    const sc = r ? r.b * 5 : null, ok = sc != null && sc >= tPass();
+    cards.push(`<div class="tpk"><b>${pk.nama}</b>
+      <div class="tsc">${sc != null ? `${sc}<small> /${r.n * 5}</small>` : `<span style="color:var(--muted)">–</span>`}</div>
+      ${r ? `<span class="tbad ${ok ? "ok" : "no"}">${ok ? `Lulus ambang ${tPass()}` : `Di bawah ${tPass()}`}</span>` : `<span class="tbad">${run ? "Sedang dikerjakan" : "Belum dikerjakan"}</span>`}
+      <small>${run ? `${Object.keys(st.ans).length}/${pk.qs.length} dijawab · sisa ${mmss(Math.max(0, tLim() - st.el))}` : r ? `${fmtL(new Date(r.at).toISOString().slice(0, 10)).replace(/^\w+, /, "").replace(/ \d{4}$/, "")} · ${mmss(r.dur)}` : `${pk.qs.length} soal · ${TB.menit} menit`}</small>
+      <div class="tbtns">${run ? `<button class="tgo" data-go="${pk.id}">Lanjutkan</button>` : r ? `<button class="tgo g" data-res="${pk.id}">Lihat hasil</button><button class="tgo g sm" data-go="${pk.id}" title="Ulangi paket">Ulangi</button>` : `<button class="tgo" data-go="${pk.id}">Mulai</button>`}</div></div>`);
+  }
+  return `<div class="card c-full"><div class="chead" style="margin-bottom:4px"><h2><span class="dots"></span>Paket latihan</h2></div>
+    <p class="sub">${Math.max(TB.total, TB.paket.length)} paket · 35 soal · ${TB.menit} menit · semua soal buatan sendiri</p>
+    <div class="tgrid">${cards.join("")}</div>
+    <div class="insight" style="margin-top:16px">Komposisi tiap paket mengikuti SKD: 15 verbal dan penalaran (sinonim, antonim, analogi, silogisme, analitis, bacaan), 15 numerik (berhitung, perbandingan, deret, soal cerita), dan 5 figural. Benar +5, salah atau kosong 0. Kunci dan pembahasan muncul setelah kamu menekan Selesai.</div></div>`;
+}
+function tiuExam() {
+  const pk = tPk(TV.pid), st = tSt(TV.pid), q = pk.qs[TV.i], n = pk.qs.length, done = Object.keys(st.ans).length, left = tLim() - tEl(TV.pid);
+  const nums = pk.qs.map((x, i) => `<button class="tn ${st.ans[i] != null ? "a" : ""} ${st.rg.includes(i) ? "f" : ""} ${i === TV.i ? "c" : ""}" data-n="${i}">${i + 1}</button>`).join("");
+  const un = n - done;
+  return `<div class="card c-full texam">
+    <div class="thd"><div class="tht"><h2>${pk.nama}</h2><span class="sub">Soal ${TV.i + 1} dari ${n} · ${done} dijawab</span></div>
+      <div class="qsw ttimer ${left < 300 ? "low" : ""}" id="tTimer"><span class="qdot"></span><span id="tTime">${mmss(Math.max(0, left))}</span></div>
+      <button class="pill calnb" id="tClose" aria-label="Tutup" title="Tutup (progres tersimpan)"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="tlay"><div class="tq">
+      <span class="ttag">${esc(q.s)} · ${esc(q.k)}</span>
+      <p class="tqt">${tQText(q)}</p>${tFigRow(q)}
+      <div class="topts">${q.o.map((o, j) => `<button class="top ${st.ans[TV.i] === j ? "sel" : ""} ${Array.isArray(o) ? "fig" : ""}" data-o="${j}"><span class="tlt">${"ABCDE"[j]}</span><span class="tot">${tOpt(q, j)}</span></button>`).join("")}</div>
+      <div class="tnav"><button class="btn" id="tPrev" ${TV.i ? "" : "disabled"}>‹ Sebelumnya</button><button class="btn tflag ${st.rg.includes(TV.i) ? "on" : ""}" id="tFlag">${st.rg.includes(TV.i) ? "Ragu ✓" : "Tandai ragu"}</button><button class="btn" id="tNext" ${TV.i < n - 1 ? "" : "disabled"}>Berikutnya ›</button></div>
+    </div>
+    <div class="tside"><div class="sub small" style="margin-bottom:8px">Nomor soal</div><div class="tnums">${nums}</div>
+      <div class="tleg"><span><i class="a"></i>dijawab</span><span><i class="f"></i>ragu</span></div>
+      <button class="btn primary tfin" id="tFin">${TV.sure ? (un ? `Yakin? ${un} soal belum dijawab` : "Yakin selesai?") : "Selesai & lihat hasil"}</button></div></div></div>`;
+}
+function tiuRes() {
+  const pk = tPk(TV.pid), st = tSt(TV.pid), r = st.res; if (!r) { TV.mode = "list"; return tiuList(); }
+  const sc = r.b * 5, ok = sc >= tPass(), by = {};
+  pk.qs.forEach((q, i) => { const k = q.k; by[k] = by[k] || [0, 0]; by[k][1]++; if (r.ans[i] === q.a) by[k][0]++; });
+  const rows = Object.entries(by).sort((x, y) => x[1][0] / x[1][1] - y[1][0] / y[1][1]).map(([k, [b, t]]) => { const p = b / t; return `<div class="tsm"><span>${esc(k)}</span><span class="pbar"><i style="width:${p * 100}%;background:${p >= .8 ? "var(--green)" : p >= .5 ? "#FF9C1B" : "var(--red)"}"></i></span><span>${b}/${t}</span></div>`; }).join("");
+  const list = pk.qs.map((q, i) => ({ q, i })).filter(({ q, i }) => TV.f === "Salah" ? r.ans[i] !== q.a : TV.f === "Ragu" ? (r.rg || []).includes(i) : true);
+  const LV = ["", "mudah", "sedang", "sulit"], LC = ["", "lv1", "lv2", "lv3"];
+  const cards = list.map(({ q, i }) => {
+    const u = r.ans[i], right = u === q.a;
+    const opt = j => `<div class="top rv ${j === q.a ? "ok" : "bad"} ${Array.isArray(q.o[j]) ? "fig" : ""}"><span class="tlt">${"ABCDE"[j]}</span><span class="tot">${tOpt(q, j)}</span><small>${j === q.a ? (right ? "kunci · jawabanmu" : "kunci") : "jawabanmu"}</small></div>`;
+    return `<div class="trv"><div class="trh"><span class="ttag">${esc(q.s)} · ${esc(q.k)}</span><span class="tlv ${LC[q.lv]}">${LV[q.lv]}</span>${(r.rg || []).includes(i) ? `<span class="tlv lvr">ragu</span>` : ""}<span class="tno">No. ${i + 1}</span></div>
+      <p class="tqt sm">${tQText(q)}</p>${tFigRow(q)}
+      ${u == null ? `<div class="tempty">Tidak dijawab</div>` : ""}${u != null && !right ? opt(u) : ""}${opt(q.a)}
+      <div class="tpb"><div class="tps"><span class="tpn">1</span><div><b>Jawaban lengkap</b>${esc(q.p[0])}</div></div><div class="tps"><span class="tpn">2</span><div><b>Alasan</b>${esc(q.p[1])}</div></div>${q.p[2] ? `<div class="tps"><span class="tpn f">3</span><div><b class="o">Cara cepat</b>${esc(q.p[2])}</div></div>` : ""}</div></div>`;
+  }).join("");
+  const wrong = pk.qs.filter((q, i) => r.ans[i] !== q.a).length, empty = pk.qs.filter((q, i) => r.ans[i] == null).length;
+  return `<div class="card c-full">
+    <div class="thd"><div class="tht"><h2>Hasil ${pk.nama}</h2><span class="sub">${fmtL(new Date(r.at).toISOString().slice(0, 10))} · selesai dalam ${mmss(r.dur)}</span></div>
+      <button class="pill calnb" id="tBack" aria-label="Kembali"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="tstats"><div class="tst"><small>Skor TIU</small><div>${sc} <span>/${r.n * 5}</span></div></div><div class="tst"><small>Benar</small><div style="color:var(--green)">${r.b}</div></div><div class="tst"><small>Salah / kosong</small><div style="color:var(--red)">${wrong - empty} / ${empty}</div></div><div class="tst"><small>Ambang TIU ${tPass()}</small><div style="color:${ok ? "var(--green)" : "var(--red)"}">${ok ? "Lulus" : "Belum lulus"}</div></div></div>
+    <div class="tsmh">Per sub-materi</div>${rows}
+    <div class="chips2 tfil">${["Semua", "Salah", "Ragu"].map(f => `<button class="${TV.f === f ? "on" : ""}" data-f="${f}">${f}</button>`).join("")}</div>
+    <div class="tgrid2">${cards || `<p class="sub">Tidak ada soal di filter ini.</p>`}</div>
+    <div class="tnav end"><button class="btn" id="tBack2">Kembali ke daftar</button><button class="btn primary" id="tAgain">Ulangi paket</button></div></div>`;
+}
+function renderTiu() {
+  const box = $("tiuBox"); if (!box) return;
+  if (TV.mode === "exam" && (!tPk(TV.pid) || tSt(TV.pid).st !== "run")) TV.mode = "list";
+  box.innerHTML = `<div class="grid">${TV.mode === "exam" ? tiuExam() : TV.mode === "res" ? tiuRes() : tiuList()}</div>`;
+  if (TV.mode === "exam") tiuRun(); else tiuStop();
+}
+$("tiuBox").onclick = e => {
+  const t = e.target.closest("button"); if (!t) return;
+  const st = TV.pid ? tSt(TV.pid) : null;
+  if (t.dataset.go) return tiuStart(t.dataset.go);
+  if (t.dataset.res) { Object.assign(TV, { mode: "res", pid: t.dataset.res, f: "Semua" }); renderTiu(); return window.scrollTo(0, 0); }
+  if (t.dataset.f) { TV.f = t.dataset.f; return renderTiu(); }
+  if (t.dataset.n != null) { TV.i = +t.dataset.n; TV.sure = 0; return renderTiu(); }
+  if (t.dataset.o != null) { const j = +t.dataset.o; if (st.ans[TV.i] === j) delete st.ans[TV.i]; else st.ans[TV.i] = j; st.at = Date.now(); TV.sure = 0; save(); return renderTiu(); }
+  if (t.id === "tPrev") { TV.i--; TV.sure = 0; return renderTiu(); }
+  if (t.id === "tNext") { TV.i++; TV.sure = 0; return renderTiu(); }
+  if (t.id === "tFlag") { const k = st.rg.indexOf(TV.i); if (k >= 0) st.rg.splice(k, 1); else st.rg.push(TV.i); save(); return renderTiu(); }
+  if (t.id === "tFin") { if (!TV.sure) { TV.sure = 1; renderTiu(); setTimeout(() => { if (TV.sure && TV.mode === "exam") { TV.sure = 0; renderTiu(); } }, 4000); return; } return tiuFinish(); }
+  if (t.id === "tClose" || t.id === "tBack" || t.id === "tBack2") { tiuStop(); TV.mode = "list"; renderTiu(); return window.scrollTo(0, 0); }
+  if (t.id === "tAgain") { st.st = ""; return tiuStart(TV.pid); }
+};
+
 function renderAll() {
   BKC = RECC = null; if (bkMigrate()) save();
   if (view === "ringkasan") { renderTop(); renderStreak(); renderToday(); renderChart("chartMini", "insightMini", 250); renderHeat(); renderPelamarMini(); renderTime(); renderMood(); renderMile(); }
   else if (view === "harian") renderHarian();
   else if (view === "jadwal") { renderWeek(); renderPlan(); }
   else if (view === "tryout") { applyPTab(); if (pTab === "latihan") renderLatihan(); else if (pTab === "riwayat") renderRiwayat(); else { renderChart("chartFull", "insightFull", 320); renderTryList(); } }
+  else if (view === "tiu") renderTiu();
   else if (view === "pelamar") renderPelamar();
   else if (view === "referensi") renderRefs();
   else if (view === "pengaturan") renderSettings();
